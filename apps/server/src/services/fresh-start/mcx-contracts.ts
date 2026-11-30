@@ -15,7 +15,13 @@ type EnergyName=keyof typeof ENERGY_SPECS;
 const isEnergy=(name:string):name is EnergyName=>Object.prototype.hasOwnProperty.call(ENERGY_SPECS,name);
 const GOLD_SOURCE='https://www.mcxindia.com/docs/default-source/options/gold-option-july-2026-contract-onwards8d88befa-a326-4ac6-8de1-4bfec750135e.pdf';
 // Exact annexure dates in the current July specification; older circulars have different dates.
-const GOLD_CALENDAR:Readonly<Record<string,string>>={'2026-07-29':'2026-08','2026-08-31':'2026-10','2026-09-25':'2026-10','2026-10-30':'2026-12','2026-11-27':'2026-12'};
+const GOLD_CALENDAR:Readonly<Record<string,string>>={'2026-07-29':'2026-08','2026-08-31':'2026-10','2026-09-25':'2026-10','2026-10-30':'2026-12','2026-11-27':'2026-12',
+  // 1 Dec 2026 (owner): the next three Gold option expiries, read from the broker's instrument master (Dhan detailed scrip
+  // master, OPTFUT GOLD SM_EXPIRY_DATE) and mapped to the future month the MCX launch-calendar annexure (MCX/TRD/052/2026,
+  // as quoted) gives: December 2026 and January 2027 options on the February 2027 future, February 2027 options on April.
+  // Same pattern as every entry above (the nearest Gold future expiring after the option).
+  '2026-12-31':'2027-02','2027-01-29':'2027-02','2027-02-26':'2027-04'};
+const GOLD_EXTENSION_SOURCE='Dhan api-scrip-master-detailed (GOLD OPTFUT expiries, 1 Dec 2026) + MCX/TRD/052/2026 launch calendar';
 /** New December option / March 2027 future specifications are not inherited past this bound. */
 const SILVER_LINK_UNTIL='2026-12-01';
 const SILVER_SOURCE='https://www.mcxindia.com/docs/default-source/options/silver-(30-kilograms)-options-february-2026-contract-onwards.pdf';
@@ -46,9 +52,16 @@ function bullionLink(option:Instrument,master:readonly Instrument[]):FreshMcxLin
   if(!Number.isFinite(option.tickSize)||Math.abs(option.tickSize-.5)>1e-9)return null;
   const futures=master.filter(x=>x.exchange==='MCX'&&x.segment==='FO'&&x.instrumentType==='FUTCOM'&&x.name===option.name&&x.token&&x.expiry&&validDay(x.expiry)&&x.expiry>expiry&&HOLIDAY_CALENDAR_YEARS.includes(Number(x.expiry.slice(0,4)))&&getSessionWindow('MCX',x.expiry));
   if(option.name==='GOLD'){
+    // The OPTION's own expiry must still fall in a covered holiday year (its sessions are traded). The linked future's
+    // expiry is only matched by month and comes from the master, never computed, so a Gold future in a year whose holiday
+    // list is not published yet (February 2027 under the December 2026 option) is accepted when it is a weekday (1 Dec).
+    if(!HOLIDAY_CALENDAR_YEARS.includes(Number(expiry.slice(0,4)))||!getSessionWindow('MCX',expiry))return null;
     const month=GOLD_CALENDAR[expiry];if(!month)return null;
-    const matches=futures.filter(x=>x.expiry!.slice(0,7)===month);if(matches.length!==1)return null;
-    return {optionExpiry:expiry,futureToken:matches[0].token,futureExpiry:matches[0].expiry!,specification:'MCX_GOLD_JUL2026_CALENDAR',source:GOLD_SOURCE,rule:'PUBLISHED_GOLD_LAUNCH_CALENDAR'};
+    const weekday=(day:string)=>{const d=new Date(day+'T00:00:00Z').getUTCDay();return d!==0&&d!==6;};
+    const gold=master.filter(x=>x.exchange==='MCX'&&x.segment==='FO'&&x.instrumentType==='FUTCOM'&&x.name==='GOLD'&&x.token&&x.expiry&&validDay(x.expiry)&&x.expiry>expiry&&(HOLIDAY_CALENDAR_YEARS.includes(Number(x.expiry.slice(0,4)))?!!getSessionWindow('MCX',x.expiry):weekday(x.expiry)));
+    const matches=gold.filter(x=>x.expiry!.slice(0,7)===month);if(matches.length!==1)return null;
+    const extended=expiry>'2026-11-27';
+    return {optionExpiry:expiry,futureToken:matches[0].token,futureExpiry:matches[0].expiry!,specification:extended?'MCX_GOLD_DEC2026_MASTER_CALENDAR':'MCX_GOLD_JUL2026_CALENDAR',source:extended?GOLD_EXTENSION_SOURCE:GOLD_SOURCE,rule:'PUBLISHED_GOLD_LAUNCH_CALENDAR'};
   }
   // September future specifications shorten tender from five to three trading days.
   // New December option / March 2027 future specifications are deliberately not inherited.
