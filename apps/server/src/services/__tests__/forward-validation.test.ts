@@ -86,6 +86,21 @@ describe('OPTION_PAYOFF and STRIKE_SELECTION', () => {
     expect(fv.slimChain(null)).toBeNull();
   });
 
+  it('post-exit path: which of the stop / target came first after a structural exit, and the R a hold would have made', () => {
+    // Entry 100, stop 80 (risk 20), target 140; exited at 90 (-0.5R) at t=10.
+    const base = { entry: 100, stop: 80, target: 140, exitPrice: 90, exitAt: 10 };
+    const p = (pairs: Array<[number, number]>) => pairs.map(([at, premium]) => ({ at, premium }));
+    // Marks before the exit are ignored; the stop came first -> the exit saved 0.5R.
+    expect(fv.postExitOutcome({ ...base, path: p([[5, 70], [20, 85], [30, 79], [40, 150]]) })).toEqual({ firstHit: 'STOP', at: 30, exitR: -0.5, holdR: -1, exitEffectR: -0.5, marks: 3 });
+    // The target came first -> the exit cost 2.5R.
+    expect(fv.postExitOutcome({ ...base, path: p([[20, 120], [30, 141]]) })).toMatchObject({ firstHit: 'TARGET', holdR: 2, exitEffectR: 2.5 });
+    // Neither: held to the last mark (110 -> +0.5R).
+    expect(fv.postExitOutcome({ ...base, path: p([[20, 95], [30, 110]]) })).toMatchObject({ firstHit: 'NONE', at: 30, holdR: 0.5, exitEffectR: 1 });
+    // No marks after the exit: nothing measured; a stop not below the entry is not gradeable.
+    expect(fv.postExitOutcome({ ...base, path: p([[5, 99]]) })).toMatchObject({ firstHit: 'NONE', holdR: null, exitEffectR: null, marks: 0 });
+    expect(fv.postExitOutcome({ ...base, stop: 100, path: [] })).toBeNull();
+  });
+
   it('projected vs actual: the target reached, and the share of the projection the contract offered', () => {
     const g = fv.gradeOptionPayoff({ entry: 100, target: 140, stop: 85, projectedPayoff: { netGain: 40, deltaGain: 45, gammaGain: 3, thetaDecay: 8, holdHours: 2 }, outcome: 'LOSS', exitPrice: 85, path: [{ at: 1, premium: 120 }, { at: 2, premium: 85 }] });
     expect(g.predicted).toMatchObject({ projectedGainPct: 0.4 });
