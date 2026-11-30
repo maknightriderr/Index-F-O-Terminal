@@ -32,7 +32,7 @@ import { insertOnce } from '../lib/insert-once.js';
 import { schemaFileReady } from './ensure-capture-schema.js';
 import { DECISION_TAPE_RETENTION_DAYS } from './decision-record-store.js';
 import { ARBITRATION_VERSION, OPTION_SELECTION_VERSION, OPTION_VERSION } from '../config/trading-flags.js';
-import { ESTIMATED_ROUND_TRIP_COST_PCT } from '@fno/shared';
+import { ESTIMATED_ROUND_TRIP_COST_PCT, getSessionWindow, type Exchange } from '@fno/shared';
 import { SHADOW_RULES_VERSION, simulateExits } from './shadow-rules.js';
 import { sanitizeSessionCloseBars } from './bar-anomaly.js';
 import { PAYOFF_GRADER_VERSION, gradeOptionPayoffV2, monitorExtremes, type PriceObservation } from './payoff-grader-v2.js';
@@ -443,6 +443,98 @@ async function gradeClosedTradesV2(now: number): Promise<number> {
   return rows.length;
 }
 
+// ============================================================
+// POST_EXIT_PATH (owner, 30 Nov): what the contract did AFTER a structural exit, to the session close
+// ============================================================
+// A3 (13-30 Nov): 8 SWEEP_RECLAIMED exits at -0.73R average vs -1.18R for a full stop. Whether that exit saves R or cuts
+// trades that would have recovered cannot be read from the trades themselves. For every closed paper trade that ended on
+// a structural exit, the option's recorded marks after the exit (until the session close) are replayed against the
+// trade's own premium stop and target: which came first, and the R a hold to the close would have made. Gross premium R
+// (no costs), measurement only; nothing here changes an exit.
+// ============================================================
+export const POST_EXIT_VERSION = 'POST-EXIT-1.0';
+export const POST_EXIT_REASONS: readonly string[] = ['SWEEP_RECLAIMED', 'LEVEL_RECLAIMED', 'TRIGGER_REVERSAL', 'BIAS_REVERSED'];
+export interface PostExitOutcome {
+  firstHit: 'STOP' | 'TARGET' | 'NONE';
+  at: number | null;
+  /** Gross premium R of the actual exit (risk = entry − stop). */
+  exitR: number;
+  /** Gross premium R had the trade been held after the exit: the stop / target if one came first, else the last mark. */
+  holdR: number | null;
+  /** holdR − exitR: positive = the exit cost R, negative = the exit saved R. */
+  exitEffectR: number | null;
+  marks: number;
+}
+/** Pure: the marks after the exit, replayed against the trade's premium stop and target (long option premium). */
+export function postExitOutcome(x: { entry: number; stop: number; target: number | null; exitPrice: number; exitAt: number; path: ReadonlyArray<{ at: number; premium: number }> }): PostExitOutcome | null {
+  const risk = x.entry - x.stop;
+  if (!(risk > 0) || !(x.entry > 0)) return null;
+  const r = (p: number) => Math.round(((p - x.entry) / risk) * 1000) / 1000;
+  const marks = x.path.filter((p) => p.at > x.exitAt).sort((a, b) => a.at - b.at);
+  const exitR = r(x.exitPrice);
+  for (const m of marks) {
+    if (m.premium <= x.stop) return { firstHit: 'STOP', at: m.at, exitR, holdR: r(x.stop), exitEffectR: Math.round((r(x.stop) - exitR) * 1000) / 1000, marks: marks.length };
+    if (x.target != null && m.premium >= x.target) return { firstHit: 'TARGET', at: m.at, exitR, holdR: r(x.target), exitEffectR: Math.round((r(x.target) - exitR) * 1000) / 1000, marks: marks.length };
+  }
+  const last = marks.at(-1);
+  const holdR = last ? r(last.premium) : null;
+  return { firstHit: 'NONE', at: last?.at ?? null, exitR, holdR, exitEffectR: holdR == null ? null : Math.round((holdR - exitR) * 1000) / 1000, marks: marks.length };
+}
+
+async function gradePostExit(now: number): Promise<number> {
+  const today = new Date(istDayStart(now));
+  const rows = await sql<any[]>`
+    SELECT s.id, s.time, s.symbol, s.inputs FROM signals s
+    WHERE s.signal_type = 'TRADE_SETUP' AND s.inputs->>'outcome' IS NOT NULL AND s.inputs->>'voided' IS NULL
+      AND s.inputs->>'closeReason' = ANY(${POST_EXIT_REASONS as string[]})
+      AND coalesce(s.inputs->>'structureType', 'NAKED_LONG') <> 'SPREAD'
+      AND s.time >= ${new Date(now - LOOKBACK_DAYS * 86_400_000)} AND s.time < ${today}
+      AND NOT EXISTS (SELECT 1 FROM forward_outcomes f WHERE f.kind = 'POST_EXIT_PATH' AND f.subject_id = s.id::text)
+    ORDER BY s.time
+    LIMIT ${BATCH}
+  `;
+  for (const r of rows) {
+    try {
+      const i = r.inputs ?? {};
+      const exchange = String(i.exchange ?? '');
+      const start = new Date(r.time);
+      const base = { snapshotId: null, signalId: r.id, symbol: r.symbol, exchange, decidedAt: start, versions: { ...VERSIONS(), postExit: POST_EXIT_VERSION } };
+      const predicted = { source: i.source ?? null, closeReason: i.closeReason ?? null, entry: i.entry ?? null, stop: i.stopLoss ?? null, target: i.target ?? null, exitPrice: i.exitPrice ?? null };
+      const entry = Number(i.entry), stop = Number(i.stopLoss), exitPrice = Number(i.exitPrice), exitAt = Number(i.exitTime);
+      const day = exitAt > 0 ? new Date(exitAt + 19_800_000).toISOString().slice(0, 10) : null; // IST date of the exit
+      const session = day ? getSessionWindow(exchange as Exchange, day) : null;
+      if (!(entry > 0) || !(stop > 0) || !(exitPrice > 0) || !(exitAt > start.getTime()) || (i.side !== 'CE' && i.side !== 'PE') || !session || !(session.close > exitAt)) {
+        await store('POST_EXIT_PATH', String(r.id), { ...base, predicted, actual: { measured: false, reason: 'no entry / stop / exit / side / session', day } });
+        continue;
+      }
+      const chains = await chainsBetween(r.symbol, exchange, String(i.mode ?? 'INTRADAY'), new Date(exitAt), new Date(session.close));
+      const path = premiumPath(chains, i.side, Number(i.strike), i.expiry ?? null, exitAt, session.close);
+      const out = postExitOutcome({ entry, stop, target: i.target != null ? Number(i.target) : null, exitPrice, exitAt, path });
+      await store('POST_EXIT_PATH', String(r.id), { ...base, predicted, actual: out ? { measured: out.marks > 0, ...out } : { measured: false, reason: 'stop not below entry' } });
+    } catch (err: any) {
+      logger.warn({ error: err.message, signalId: r.id }, 'Forward validation: post-exit path grading failed');
+    }
+  }
+  return rows.length;
+}
+
+/** Read-only report: per family and exit reason, what holding after the structural exit would have done (gross premium R). */
+export async function postExitReport(days = 30): Promise<Array<{ source: string; closeReason: string; n: number; stopFirst: number; targetFirst: number; neither: number; avgExitR: number | null; avgHoldR: number | null; avgExitEffectR: number | null }>> {
+  const rows = await sql<any[]>`
+    SELECT coalesce(predicted->>'source', 'UNKNOWN') AS source, coalesce(predicted->>'closeReason', '?') AS close_reason,
+      COUNT(*)::int AS n,
+      COUNT(*) FILTER (WHERE actual->>'firstHit' = 'STOP')::int AS stop_first,
+      COUNT(*) FILTER (WHERE actual->>'firstHit' = 'TARGET')::int AS target_first,
+      COUNT(*) FILTER (WHERE actual->>'firstHit' = 'NONE')::int AS neither,
+      AVG((actual->>'exitR')::numeric) AS avg_exit_r, AVG((actual->>'holdR')::numeric) AS avg_hold_r, AVG((actual->>'exitEffectR')::numeric) AS avg_effect_r
+    FROM forward_outcomes
+    WHERE kind = 'POST_EXIT_PATH' AND (actual->>'measured')::boolean AND decided_at >= ${new Date(Date.now() - days * 86_400_000)}
+    GROUP BY 1, 2 ORDER BY 3 DESC
+  `;
+  const num = (v: unknown) => (v == null ? null : Math.round(Number(v) * 1000) / 1000);
+  return rows.map((x) => ({ source: x.source, closeReason: x.close_reason, n: x.n, stopFirst: x.stop_first, targetFirst: x.target_first, neither: x.neither, avgExitR: num(x.avg_exit_r), avgHoldR: num(x.avg_hold_r), avgExitEffectR: num(x.avg_effect_r) }));
+}
+
 /** Slot decisions of ended sessions: EVIDENCE_RANK, on the day's last snapshotted bars. */
 async function gradeSlotDecisions(now: number): Promise<number> {
   const today = new Date(istDayStart(now));
@@ -620,6 +712,7 @@ export async function runForwardValidation(now = Date.now()): Promise<{ trades: 
   const trades = await gradeClosedTrades(now).catch((err: any) => (logger.warn({ error: err.message }, 'Forward validation: trades pass failed'), 0));
   const slots = await gradeSlotDecisions(now).catch((err: any) => (logger.warn({ error: err.message }, 'Forward validation: slots pass failed'), 0));
   await gradeShadowExits(now).catch((err: any) => logger.warn({ error: err.message }, 'Forward validation: shadow exits pass failed'));
+  await gradePostExit(now).catch((err: any) => logger.warn({ error: err.message }, 'Forward validation: post-exit path pass failed'));
   await gradeClosedTradesV2(now).catch((err: any) => logger.warn({ error: err.message }, 'Forward validation: payoff V2 pass failed'));
   if (schemaFileReady('038_order_blocks_order_flow_of1.sql')) await gradeOf1Candidates(now).catch((err: any) => logger.warn({ error: err.message }, 'Forward validation: OF1 pass failed'));
   await pruneTapes(now).catch((err: any) => logger.warn({ error: err.message }, 'Forward validation: tape prune failed'));

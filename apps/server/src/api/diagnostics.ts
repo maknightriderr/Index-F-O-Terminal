@@ -55,6 +55,7 @@ import { liveTriggerStages } from '../services/trigger-router.js';
 import { EVENT_ENGINE_VERSION } from '../config/trading-flags.js';
 import { shadowRulesReport, signalEngineMetrics } from '../services/signal-engine-metrics.js';
 import { orderFlowReport } from '../services/order-flow-metrics.js';
+import { postExitReport, POST_EXIT_VERSION } from '../services/forward-validation.js';
 import { dhanEngineSnapshot, dhanEngineSummary } from '../services/dhan-engine-state.js';
 import { dhanShadowFiveStatus, dhanShadowSignals, dhanShadowStatus } from '../services/dhan-engine-shadow.js';
 import { dhanReplay, dhanValidation } from '../services/dhan-engine-validation.js';
@@ -266,6 +267,17 @@ export function createDiagnosticsRoutes(): Router {
       res.json({ success: true, data: { note: SIMULATION_NOTE, ...(await signalEngineMetrics(parseQuery(req))) } });
     } catch (err: any) {
       logger.error({ error: err.message }, 'Signal diagnostics signal-engine metrics failed');
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // POST_EXIT_PATH (30 Nov): what holding past a structural exit (SWEEP_RECLAIMED …) would have done. Measurement only.
+  router.get('/post-exit', async (req: Request, res: Response) => {
+    try {
+      const days = Math.min(Math.max(Number(req.query.days) || 30, 1), 90);
+      res.json({ success: true, data: { note: SIMULATION_NOTE, version: POST_EXIT_VERSION, days, basis: 'Gross option-premium R (risk = entry − stop), from recorded chain marks after the exit to the session close; no costs.', rows: await postExitReport(days) } });
+    } catch (err: any) {
+      logger.error({ error: err.message }, 'Signal diagnostics post-exit report failed');
       res.status(500).json({ success: false, error: err.message });
     }
   });
