@@ -63,6 +63,13 @@ export function parseBeaReleases(data:unknown,requestedAt:number,fetchedAt:numbe
   events.sort((a,b)=>a.at!-b.at!||a.release.localeCompare(b.release));
   return snapshot({source:'BEA_SELECTED_RELEASES_V1',url:OFFICIAL_MACRO_URLS.bea,requestedAt,fetchedAt,scope:'SELECTED_BEA_RELEASES_ONLY',sourceRows,excludedRows:sourceRows-events.length,duplicateRows,publisherUpdatedAt,events},JSON.stringify(data));
 }
+/** RBI policy announcement: 10:00 IST on the last day of a meeting; entries blocked 15 minutes before to 60 after. */
+export const RBI_ANNOUNCEMENT_IST='10:00';
+export const RBI_BLACKOUT_BEFORE_MS=15*60_000;
+export const RBI_BLACKOUT_AFTER_MS=60*60_000;
+export const rbiAnnouncementAt=(day:string)=>Date.parse(`${day}T${RBI_ANNOUNCEMENT_IST}:00+05:30`);
+/** Pure: a listed meeting day is the announcement day when the next calendar day is not also a listed meeting day. */
+export function rbiAnnouncementDay(day:string,meetingDays:readonly string[]):boolean{const next=new Date(Date.parse(day+'T00:00:00Z')+86400000).toISOString().slice(0,10);return meetingDays.includes(day)&&!meetingDays.includes(next);}
 export class FreshOfficialMacroEvents {
   private snapshots=new Map<Source,OfficialMacroSnapshot>();private qualified=new Map<Source,number>();private failures=new Map<Source,string>();
   private inFlight:Promise<void>|null=null;private nextAttempt=0;
@@ -82,6 +89,13 @@ export class FreshOfficialMacroEvents {
     }})).then(()=>{}).finally(()=>{this.nextAttempt=this.now()+300000;this.inFlight=null;});return this.inFlight;
   }
   evidence(now:number){return [...this.snapshots.values()].filter(s=>{const q=this.qualified.get(s.source);return q!=null&&q<=now&&s.fetchedAt<=now&&now<=s.expiresAt;}).map(s=>({...s,qualifiedAt:this.qualified.get(s.source)!,events:s.events.map(e=>({...e}))}));}
-  blockers(now:number){const today=istDay(now),codes:string[]=[];for(const s of this.evidence(now))for(const e of s.events){if(e.precision==='DATE_ONLY'&&e.day===today)codes.push('RBI_MEETING_TIME_UNCERTAIN');if(e.precision==='INSTANT'&&e.at!=null&&Math.abs(e.at-now)<=900000)codes.push('BEA_RELEASE_BLACKOUT');}return [...new Set(codes)];}
+  /**
+   * RBI (owner, 4 Dec 2026): the pinned notice lists each MPC meeting's three days but no time, so every meeting day used
+   * to block the whole session (2-4 Dec: no entries for three days). The policy is announced on the meeting's LAST day at
+   * 10:00 IST (RBI practice; 4 Dec 2026 reported by BusinessToday, Business Standard and News On Air), so only that day's
+   * window around it blocks: RBI_BLACKOUT_BEFORE_MS before 10:00 to RBI_BLACKOUT_AFTER_MS after. The first two days, when
+   * nothing is announced, no longer block.
+   */
+  blockers(now:number){const today=istDay(now),codes:string[]=[];for(const s of this.evidence(now)){const days=s.events.filter(e=>e.precision==='DATE_ONLY').map(e=>e.day);for(const e of s.events){if(e.precision==='DATE_ONLY'&&e.day===today&&rbiAnnouncementDay(e.day,days)){const at=rbiAnnouncementAt(e.day);if(now>=at-RBI_BLACKOUT_BEFORE_MS&&now<at+RBI_BLACKOUT_AFTER_MS)codes.push('RBI_POLICY_ANNOUNCEMENT_BLACKOUT');}if(e.precision==='INSTANT'&&e.at!=null&&Math.abs(e.at-now)<=900000)codes.push('BEA_RELEASE_BLACKOUT');}}return [...new Set(codes)];}
   view(){return (['RBI_MPC_PLAN_2026_27_V1','BEA_SELECTED_RELEASES_V1'] as const).map(source=>{const s=this.evidence(this.now()).find(s=>s.source===source),next=s?.events.find(e=>e.precision==='DATE_ONLY'?e.day>=istDay(this.now()):e.at!>this.now());return {source,status:s?'LIMITED_OFFICIAL_SCHEDULE_OBSERVED':this.snapshots.has(source)&&this.now()>this.snapshots.get(source)!.expiresAt?'OFFICIAL_MACRO_SCHEDULE_STALE':this.failures.has(source)?'OFFICIAL_MACRO_SOURCE_UNAVAILABLE':'OFFICIAL_MACRO_NOT_OBSERVED',failureCode:this.failures.get(source)??null,snapshotId:s?.id??null,fetchedAt:s?.fetchedAt??null,expiresAt:s?.expiresAt??null,nextAttemptAt:this.nextAttempt,nextReleaseAt:next?.at??null,nextEventDay:next?.day??null,eventCount:s?.events.length??null,completeMacroCoverage:false};});}
 }
