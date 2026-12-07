@@ -1,6 +1,9 @@
 // 2.0 NEW_INDEX_BREADTH_V1: an index move its heavyweights agree with, futures OI not against it, room to the next OI
 // wall; entered on a VWAP / EMA20 hold, a tight-base break or an OI-wall break.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// These tests pin each strategy's own rules, so they run with nothing owner-disabled (DISABLED_STRATEGIES, 7 Dec).
+vi.mock('@fno/shared', async (orig) => ({ ...(await orig<typeof import('@fno/shared')>()), isStrategyDisabled: () => false }));
 import { evaluateFreshStrategies, FRESH_ALL_STRATEGIES, FRESH_SHADOW_STRATEGIES, type FreshBar, type FreshContext, type FreshIndexIntel, type FreshOiSample } from '../strategies.js';
 
 const open = 1800000000000;

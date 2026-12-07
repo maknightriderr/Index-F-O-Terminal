@@ -31,6 +31,8 @@
 //                     UNAVAILABLE.
 // ============================================================
 
+import { isStrategyDisabled } from '@fno/shared';
+
 // Local copy of trading-flags' parseFlag: trading-flags imports this file (the logic-stamp suffix).
 function parseFlag(raw: string | undefined, fallback: boolean): boolean {
   if (raw == null) return fallback;
@@ -56,13 +58,16 @@ export const ORDER_BLOCK_MODE: OrderBlockMode = parsedObMode.value;
 /** A rejected ORDER_BLOCK_MODE value (e.g. LIVE) — logged at boot. */
 export const ORDER_BLOCK_MODE_REJECTED = parsedObMode.rejected;
 
-export const OF1_ENABLED: boolean = parseFlag(process.env.OF1_ENABLED, true);
+// 7 Dec 2026 (owner): OF1 is disabled with the other negative strategies (DISABLED_STRATEGIES, @fno/shared) — not
+// evaluated, not recorded, not traded. Back on: remove it from that list (or OF1_ENABLED=on without a deploy).
+export const OF1_ENABLED_DEFAULT: boolean = !isStrategyDisabled('OF1');
+export const OF1_ENABLED: boolean = parseFlag(process.env.OF1_ENABLED, OF1_ENABLED_DEFAULT);
 // Off 30 Oct - 12 Nov, back on 12 Nov (owner). Paper only. Off again without a deploy: OF1_TRADING=off.
 export const OF1_TRADING_DEFAULT = true;
 /** OF1 paper trades (needs OF1_ENABLED). */
 export const OF1_TRADING: boolean = OF1_ENABLED && parseFlag(process.env.OF1_TRADING, OF1_TRADING_DEFAULT);
 /** Kept for the boot log (an OF1_TRADING=true with OF1_ENABLED=false cannot trade). */
-export const OF1_TRADING_REQUESTED: boolean = parseFlag(process.env.OF1_TRADING, OF1_TRADING_DEFAULT) && !OF1_ENABLED;
+export const OF1_TRADING_REQUESTED: boolean = process.env.OF1_TRADING != null && parseFlag(process.env.OF1_TRADING, OF1_TRADING_DEFAULT) && !OF1_ENABLED;
 /** OB1 paper trades. */
 export const OB1_TRADING: boolean = ORDER_BLOCK_MODE === 'PAPER';
 

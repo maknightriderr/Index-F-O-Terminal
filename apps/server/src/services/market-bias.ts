@@ -194,7 +194,7 @@ import {
   type MomentumBar,
 } from '@fno/analytics';
 import type { StructureBlock, StructureLifecycleView, StructureTradePreview, OptionTradePlan, SetupWatchRow } from '@fno/shared';
-import { CONSENSUS_SETUPS, STRUCTURE, STRUCTURE_ENTRY_MODE, STRUCTURE_ENTRY_TF, STRUCTURE_PARAMS, structureEnabledFor, COST_VERSION, PAPER_TRADING_STAGES } from '../config/trading-flags.js';
+import { S1_TRADING, CONSENSUS_SETUPS, STRUCTURE, STRUCTURE_ENTRY_MODE, STRUCTURE_ENTRY_TF, STRUCTURE_PARAMS, structureEnabledFor, COST_VERSION, PAPER_TRADING_STAGES } from '../config/trading-flags.js';
 import { measureSetupCost, type SetupCostMeasurement } from './setup-cost.js';
 import {
   routeTriggerFamilies,
@@ -3309,7 +3309,8 @@ async function resolveStickyTradeSetup(
     });
   }
   const trigger = momentumFamily?.trigger ? await claimMomentumTrigger(exchange, underlying, mode, momentumFamily.trigger) : null;
-  const structureFill = structureFamily ? await claimStructureFill(exchange, underlying, mode, structureFamily, chain.spotPrice, structureFamily.lastClosedBar ?? lastClosedBar) : null;
+  // S1_TRADING off (owner, 7 Dec): S1 never claims a fill, so it never mints; its lifecycle still advances for the families.
+  const structureFill = structureFamily && S1_TRADING ? await claimStructureFill(exchange, underlying, mode, structureFamily, chain.spotPrice, structureFamily.lastClosedBar ?? lastClosedBar) : null;
 
   if (storedIsPlausible && (isPositional || stored!.day === today)) {
     const isSpread = stored!.structureType === 'SPREAD';

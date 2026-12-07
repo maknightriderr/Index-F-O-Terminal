@@ -3,6 +3,7 @@ import { atr, ema } from '../indicators/index.js';
 import { freshOrderFlowEvidence, type FreshOrderFlowInput } from './order-flow-evidence.js';
 import { detectOrderBlocks } from '../market-structure/index.js';
 import { flowCoverage, FLOW_MIN_SAMPLED_COVERAGE } from '../order-flow/index.js';
+import { isStrategyDisabled } from '@fno/shared';
 export const FRESH_PACK_VERSION = 'NEW-INTRADAY-2.2';
 /** Minimum underlying reward / risk for a target, and the furthest target in 5-minute ATR before it is capped (1.5). */
 /**
@@ -300,11 +301,15 @@ export function freshSwingLevels(bars: readonly FreshBar[], now: number): FreshL
     }
     return out;
 }
-export function evaluateFreshStrategies(c: FreshContext): FreshEvaluation {
+/** The strategies evaluateFreshStrategies runs: every one except those the owner disabled (DISABLED_STRATEGIES, @fno/shared). */
+export const freshEvaluatedStrategies = (disabled: (id: string) => boolean = isStrategyDisabled): FreshStrategy[] => FRESH_ALL_STRATEGIES.filter(s => !disabled(s));
+export function evaluateFreshStrategies(c: FreshContext, disabled: (id: string) => boolean = isStrategyDisabled): FreshEvaluation {
     const out: FreshEvaluation = { candidates: [], refusals: [] };
+    // A disabled strategy is not evaluated at all: no candidate and no refusal row.
+    const evaluated = freshEvaluatedStrategies(disabled);
     // `detail` (diagnostics only) says which input was short, e.g. WARMUP "5M_80_15M_20" or BLOCKED_REFERENCE "SIGNAL_STALE".
     const refuseAll = (code: string, detail?: string) => {
-        for (const strategy of FRESH_ALL_STRATEGIES)
+        for (const strategy of evaluated)
             out.refusals.push(detail ? { strategy, code, detail } : { strategy, code });
         return out;
     };
@@ -392,7 +397,7 @@ export function evaluateFreshStrategies(c: FreshContext): FreshEvaluation {
         return near && near.dist <= FRESH_OB_NEAR_ATR * atrNow ? { near: true, state: near.x.state, top: near.x.top, bottom: near.x.bottom, distanceAtr: Math.round(near.dist / atrNow * 100) / 100 } : { near: false };
     };
     const ema5 = new Map<number, number>(); { const e = ema(b.map(x => x.close), 20); b.forEach((x, i) => { if (finite(e[i])) ema5.set(x.time, e[i]); }); }
-    for (const strategy of FRESH_ALL_STRATEGIES) {
+    for (const strategy of evaluated) {
         let emitted = false;
         // Furthest gate reached by this strategy in either direction: the funnel behind "no setup" (diagnostics only).
         let gate = -1, gateName = 'NOT_REACHED';

@@ -1,0 +1,48 @@
+// ============================================================
+// OWNER-DISABLED STRATEGIES (2026-12-07)
+// ============================================================
+// The owner turned off every strategy whose recorded paper record was
+// negative on 7 Dec 2026, to cut the work the server does and to come back
+// to them later. A disabled strategy is not evaluated at all: no candidate,
+// no refusal row, no paper trade. Its past trades and records are kept and
+// still shown (the scorecard marks the row "Disabled").
+//
+// To turn one back on: delete its line here and deploy. Paper only either
+// way; nothing in this terminal places a broker order.
+// ============================================================
+
+export interface DisabledStrategy {
+  /** Legacy = the paper-trade family (trigger id / source); NEW = a fresh-start engine strategy id. */
+  engine: 'LEGACY' | 'NEW';
+  /** The paper record the decision was taken on (net R after costs, from the scorecard on that day). */
+  evidence: string;
+}
+
+export const STRATEGY_DISABLED_ON = '2026-12-07';
+
+export const DISABLED_STRATEGIES: Readonly<Record<string, DisabledStrategy>> = Object.freeze({
+  // Legacy trigger families (event-engine router).
+  A3: { engine: 'LEGACY', evidence: '41 trades, 32% win, -4.25R' },
+  A4: { engine: 'LEGACY', evidence: '28 trades, 14% win, -12.38R' },
+  A6: { engine: 'LEGACY', evidence: '9 trades, 0% win, -6.73R' },
+  B1: { engine: 'LEGACY', evidence: '2 trades, 0% win, -1.08R' },
+  B3: { engine: 'LEGACY', evidence: '1 trade, 0% win, -0.15R' },
+  C1: { engine: 'LEGACY', evidence: '2 trades, 50% win, -0.05R' },
+  C2: { engine: 'LEGACY', evidence: '5 trades, 0% win, -4.73R' },
+  E1: { engine: 'LEGACY', evidence: '10 trades, 40% win, -1.44R' },
+  F1: { engine: 'LEGACY', evidence: '1 trade, 0% win, -1.14R' },
+  F3: { engine: 'LEGACY', evidence: '2 trades, 0% win, -1.78R' },
+  // Structure engine S1 (its lifecycle still runs: OB1 / OF1 and the trigger families build on it; it no longer trades).
+  S1: { engine: 'LEGACY', evidence: '2 trades, 50% win, -0.52R' },
+  // Order Flow OF1 (OF1-PAPER-1.3).
+  OF1: { engine: 'LEGACY', evidence: '18 trades, 11% win, -7.24R' },
+  // Fresh-start engine.
+  NEW_RS_STOCK_V1: { engine: 'NEW', evidence: '1 trade, 0% win, -0.62R' },
+  NEW_INDEX_BREADTH_V1: { engine: 'NEW', evidence: '1 trade, 0% win, -1.01R' },
+  NEW_MOMENTUM_BREAKOUT_V1: { engine: 'NEW', evidence: '2 trades, 0% win, -1.27R' },
+  DHAN_E_ORDER_FLOW_5M: { engine: 'NEW', evidence: '4 trades, 0% win, -1.78R' },
+});
+
+export function isStrategyDisabled(id: string | null | undefined): boolean {
+  return !!id && Object.prototype.hasOwnProperty.call(DISABLED_STRATEGIES, id);
+}

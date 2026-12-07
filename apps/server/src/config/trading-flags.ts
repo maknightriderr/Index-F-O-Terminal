@@ -22,6 +22,7 @@
 
 import { RICH_IV_MIN_RISK_REWARD as RICH_IV_MIN_RISK_REWARD_DEFAULT, STRUCTURAL_STOP_BUFFER_ATR as STRUCTURAL_STOP_BUFFER_ATR_DEFAULT } from '@fno/analytics';
 import { orderFlowLogicSuffix } from './order-flow-flags.js';
+import { DISABLED_STRATEGIES, STRATEGY_DISABLED_ON, isStrategyDisabled } from '@fno/shared';
 import {
   OPTION_DELTA_BAND_MIN as OPTION_DELTA_BAND_MIN_DEFAULT,
   OPTION_DELTA_BAND_MAX as OPTION_DELTA_BAND_MAX_DEFAULT,
@@ -612,7 +613,20 @@ export interface TriggerDemotion {
  * bar, avg -0.005R, PF 0.99) are reinstated to their earned stage, paper only. Their history stays labelled by the
  * logic version (TRIGGER_DEMOTION_LOGIC_SUFFIX).
  */
-export const TRIGGER_DEMOTIONS: Readonly<Record<string, TriggerDemotion>> = Object.freeze({});
+/**
+ * 7 Dec 2026 (owner: "jo strategies negative main hai unko disable kar deta hu"): every legacy trigger family with a
+ * negative paper record is RETIRED — not evaluated live, never traded (DISABLED_STRATEGIES in @fno/shared, which the
+ * scorecard also reads). S1 is listed for the stages view; its own mint is stopped by S1_TRADING.
+ */
+export const TRIGGER_DEMOTIONS: Readonly<Record<string, TriggerDemotion>> = Object.freeze(
+  Object.fromEntries(
+    Object.entries(DISABLED_STRATEGIES)
+      .filter(([id, d]) => d.engine === 'LEGACY' && /^([A-F][0-9]|S1)$/.test(id))
+      .map(([id, d]) => [id, { stage: 'RETIRED' as const, evidence: `Owner disabled: ${d.evidence}`, approvedOn: STRATEGY_DISABLED_ON }])
+  )
+);
+/** S1 (the structure engine's own setup) may take the paper slot. Its lifecycle keeps running for the families built on it. */
+export const S1_TRADING: boolean = !isStrategyDisabled('S1');
 
 export function parseTriggerStages(raw: string | undefined): { overrides: Record<string, LiveTriggerStage>; rejected: string[] } {
   const overrides: Record<string, LiveTriggerStage> = {};
@@ -1006,7 +1020,7 @@ export const PARENT_IDENTITY_LOGIC_SUFFIX = '+parent-identity.1';
  * RESEARCH_PAPER_TRADING and OB1/OF1 being turned off — every existing
  * strategy paused while a new intraday option-buying strategy is built.
  */
-export const TRIGGER_DEMOTION_LOGIC_SUFFIX = '+demote-a4.1+demote-s1.1+reinstate-all.1';
+export const TRIGGER_DEMOTION_LOGIC_SUFFIX = '+demote-a4.1+demote-s1.1+reinstate-all.1+owner-disable.1';
 export function paperResearchStamp(stamp: LogicStamp, triggerId: string | null | undefined): LogicStamp {
   return triggerId ? { ...stamp, logicVersion: `${stamp.logicVersion}${PAPER_RESEARCH_LOGIC_SUFFIX}.${triggerId}` } : stamp;
 }
