@@ -529,3 +529,76 @@ export async function diagnosticsSetupOutcomes(lifecycleIds: readonly string[]) 
 function round4(n: number): number {
   return Math.round(n * 10000) / 10000;
 }
+
+// ---------------- Slot refusals per trigger (7 Dec 2026, owner: "A5 ke setup kahan kat rahe hain") ----------------
+
+/** One ARBITRATION row as the slot-refusal view reads it. */
+export interface SlotRefusalRow {
+  lifecycleId: string;
+  triggerId: string;
+  exchange: string;
+  instrument: string;
+  time: number;
+  decision: string | null;
+  refusalCode: string | null;
+}
+
+/** The outcome a candidate is counted under: MINTED when any of its slot rows minted, else its latest row's refusal. */
+export function slotRefusalOutcome(r: Pick<SlotRefusalRow, 'decision' | 'refusalCode'>): string {
+  if (r.decision === 'MINTED') return 'MINTED';
+  return r.refusalCode ?? r.decision ?? 'UNKNOWN';
+}
+
+/**
+ * Pure: each candidate (lifecycle) counted once, per trigger and segment (INDEX / STOCK / MCX never pooled), with the
+ * outcomes sorted by count. Measurement only: nothing that decides a trade reads it.
+ */
+export function groupSlotRefusals(rows: readonly SlotRefusalRow[]) {
+  const byCandidate = new Map<string, SlotRefusalRow & { minted: boolean }>();
+  for (const r of rows) {
+    const prev = byCandidate.get(r.lifecycleId);
+    const minted = (prev?.minted ?? false) || r.decision === 'MINTED';
+    const latest = !prev || r.time >= prev.time ? r : prev;
+    byCandidate.set(r.lifecycleId, { ...latest, minted });
+  }
+  const groups = new Map<string, { triggerId: string; segment: Segment; candidates: number; minted: number; outcomes: Map<string, number>; symbols: Set<string> }>();
+  for (const c of byCandidate.values()) {
+    const segment = segmentOf(c.exchange, c.instrument);
+    const key = `${c.triggerId}:${segment}`;
+    const g = groups.get(key) ?? { triggerId: c.triggerId, segment, candidates: 0, minted: 0, outcomes: new Map(), symbols: new Set() };
+    const outcome = c.minted ? 'MINTED' : slotRefusalOutcome(c);
+    g.candidates++;
+    if (outcome === 'MINTED') g.minted++;
+    g.outcomes.set(outcome, (g.outcomes.get(outcome) ?? 0) + 1);
+    g.symbols.add(c.instrument);
+    groups.set(key, g);
+  }
+  return [...groups.values()]
+    .map((g) => ({
+      triggerId: g.triggerId,
+      segment: g.segment,
+      candidates: g.candidates,
+      minted: g.minted,
+      symbols: g.symbols.size,
+      outcomes: [...g.outcomes.entries()].map(([outcome, n]) => ({ outcome, n })).sort((a, b) => b.n - a.n || a.outcome.localeCompare(b.outcome)),
+    }))
+    .sort((a, b) => a.triggerId.localeCompare(b.triggerId) || a.segment.localeCompare(b.segment));
+}
+
+/** What the paper-trade slot did with every candidate of each trigger family (setup_events ARBITRATION rows). */
+export async function diagnosticsSlotRefusals(q: DiagnosticsQuery, triggerId: string | null) {
+  const rows = await sql<{ lifecycle_id: string; trigger_type: string | null; exchange: string; instrument: string; time: Date; decision: string | null; refusal_code: string | null }[]>`
+    SELECT lifecycle_id, trigger_type, exchange, instrument, time,
+      context->'slotArbitration'->'slotDecision'->>'decision' AS decision,
+      context->'slotArbitration'->>'refusalCode' AS refusal_code
+    FROM setup_events
+    WHERE event_type = 'ARBITRATION'
+      AND (${q.since}::timestamptz IS NULL OR time >= ${q.since})
+      AND (${q.until}::timestamptz IS NULL OR time < ${q.until})
+      AND (${q.instrument}::text IS NULL OR instrument = ${q.instrument})
+      AND (${triggerId}::text IS NULL OR trigger_type = ${triggerId})
+  `;
+  return groupSlotRefusals(
+    rows.map((r) => ({ lifecycleId: r.lifecycle_id, triggerId: r.trigger_type ?? '—', exchange: r.exchange, instrument: r.instrument, time: new Date(r.time).getTime(), decision: r.decision, refusalCode: r.refusal_code }))
+  );
+}
