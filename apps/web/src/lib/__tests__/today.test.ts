@@ -57,6 +57,10 @@ describe('today view-model', () => {
     const rows = scorecard([trade({ family: 'A3', netR: 2 }), trade({ family: 'A3', netR: -1 }), trade({ family: 'A4', netR: -3 }), trade({ family: 'A4', netR: null })], [{ status: 'CLOSED', r: 1.5, strategy: 'HTA' } as never, { status: 'OPEN', r: null, strategy: 'HTA' } as never], () => 'Human TA');
     expect(rows.map((r) => [r.strategy, r.engine, r.trades])).toEqual([['Human TA', 'New engine', 1], ['A3', 'Legacy', 2], ['A4', 'Legacy', 1]]);
     expect(rows[1].winRate).toBe(50);
+    // 7 Dec: owner-disabled strategies keep their history and are marked, by family id / engine strategy id.
+    expect(rows.map((r) => [r.strategy, r.disabled])).toEqual([['Human TA', false], ['A3', true], ['A4', true]]);
+    const neg = scorecard([], [{ status: 'CLOSED', r: -1, strategy: 'NEW_RS_STOCK_V1' } as never], () => 'Stock in play');
+    expect(neg[0].disabled).toBe(true);
   });
 
   it('before the first session of the day the screen shows the last session with activity', () => {

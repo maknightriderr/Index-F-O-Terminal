@@ -6,7 +6,7 @@
 // owns (R, costs, outcomes); a missing input stays missing ("—"), never zero.
 // ============================================================
 
-import { paperReasonText, paperResult, type PaperResult, type PaperTradeView } from '@fno/shared';
+import { isStrategyDisabled, paperReasonText, paperResult, type PaperResult, type PaperTradeView } from '@fno/shared';
 import type { PositionView } from './command-center';
 
 export const IST_MS = 19_800_000;
@@ -162,12 +162,12 @@ export function rCurve(items: readonly FeedItem[], start: number): Array<{ t: nu
 
 // ---- Scorecard ----
 
-export interface ScoreRow { strategy: string; engine: 'Legacy' | 'New engine'; trades: number; winRate: number; netR: number }
-export function scorecard(trades: readonly PaperTradeView[], positions: readonly PositionView[], name: (id: string) => string): ScoreRow[] {
-  const groups = new Map<string, { engine: ScoreRow['engine']; rs: number[] }>();
-  for (const t of trades) if (t.netR != null && t.family) { const k = `L:${t.family}`; const g = groups.get(k) ?? { engine: 'Legacy' as const, rs: [] }; g.rs.push(t.netR); groups.set(k, g); }
-  for (const p of positions) if (p.status === 'CLOSED' && p.r != null) { const k = `N:${name(p.strategy)}`; const g = groups.get(k) ?? { engine: 'New engine' as const, rs: [] }; g.rs.push(p.r); groups.set(k, g); }
-  return [...groups.entries()].map(([k, g]) => ({ strategy: k.slice(2), engine: g.engine, trades: g.rs.length, winRate: Math.round((g.rs.filter((r) => r > 0).length / g.rs.length) * 100), netR: g.rs.reduce((a, b) => a + b, 0) }))
+export interface ScoreRow { strategy: string; engine: 'Legacy' | 'New engine'; trades: number; winRate: number; netR: number; /** Turned off by the owner (DISABLED_STRATEGIES): history kept, no new evaluation or trade. */ disabled: boolean }
+export function scorecard(trades: readonly PaperTradeView[], positions: readonly PositionView[], name: (id: string) => string, disabled: (id: string) => boolean = isStrategyDisabled): ScoreRow[] {
+  const groups = new Map<string, { engine: ScoreRow['engine']; id: string; rs: number[] }>();
+  for (const t of trades) if (t.netR != null && t.family) { const k = `L:${t.family}`; const g = groups.get(k) ?? { engine: 'Legacy' as const, id: t.family, rs: [] }; g.rs.push(t.netR); groups.set(k, g); }
+  for (const p of positions) if (p.status === 'CLOSED' && p.r != null) { const k = `N:${name(p.strategy)}`; const g = groups.get(k) ?? { engine: 'New engine' as const, id: p.strategy, rs: [] }; g.rs.push(p.r); groups.set(k, g); }
+  return [...groups.entries()].map(([k, g]) => ({ strategy: k.slice(2), engine: g.engine, trades: g.rs.length, winRate: Math.round((g.rs.filter((r) => r > 0).length / g.rs.length) * 100), netR: g.rs.reduce((a, b) => a + b, 0), disabled: disabled(g.id) }))
     .sort((a, b) => b.netR - a.netR);
 }
 

@@ -1,6 +1,9 @@
 // 2.0 robustness: 1500 random (seeded) sessions with random / missing / malformed 2.0 inputs. The engine must never throw,
 // every strategy must end in a candidate or a named refusal, and every 2.0 candidate must be internally consistent.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// These tests pin each strategy's own rules, so they run with nothing owner-disabled (DISABLED_STRATEGIES, 7 Dec).
+vi.mock('@fno/shared', async (orig) => ({ ...(await orig<typeof import('@fno/shared')>()), isStrategyDisabled: () => false }));
 import { evaluateFreshStrategies, FRESH_ACTIVE_STRATEGIES, FRESH_ALL_STRATEGIES, type FreshBar, type FreshContext } from '../strategies.js';
 
 // mulberry32: 32-bit integer arithmetic, so the sequence does not collapse (a float LCG loses precision past 2^53).

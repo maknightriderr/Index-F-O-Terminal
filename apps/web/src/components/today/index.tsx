@@ -149,6 +149,7 @@ export function TodayPage() {
   const curve = useMemo(() => rCurve(items, curveStart), [items, curveStart]);
   const score = useMemo(() => scorecard(paper.data?.trades ?? [], positions, strategyName), [paper.data, positions]);
   const maxAbs = Math.max(1, ...score.map((s) => Math.abs(s.netR)));
+  const disabledCount = score.filter((s) => s.disabled).length;
   const bear = rows.filter((r) => r.direction === 'BEARISH' && !r.stale).length, bull = rows.filter((r) => r.direction === 'BULLISH' && !r.stale).length;
   const mcxBooks = status?.marketReadiness?.find((m) => m.market.startsWith('MCX'))?.observedExecutableBooks ?? null;
   const open = (i: FeedItem) => (i.open.kind === 'asset' ? openAsset(i.open.symbol, i.open.exchange) : setActiveTab(i.open.tab));
@@ -204,9 +205,9 @@ export function TodayPage() {
       </section>
 
       <div className="td-g3">
-        <section className="td-p" aria-labelledby="td-score"><header><span className="td-q">Q6</span><h2 id="td-score">Strategy scorecard</h2><span className="td-pm">net R after costs · all recorded paper trades</span></header>
+        <section className="td-p" aria-labelledby="td-score"><header><span className="td-q">Q6</span><h2 id="td-score">Strategy scorecard</h2><span className="td-pm">net R after costs · all recorded paper trades{disabledCount ? ` · ${disabledCount} disabled` : ''}</span></header>
           {score.length === 0 ? <p className="td-empty">No closed paper trade yet.</p> : <table className="td-table"><thead><tr><th>Strategy</th><th>Trades</th><th>Win</th><th>Net R</th><th className="td-r"></th></tr></thead><tbody>
-            {score.map((s) => <tr key={`${s.engine}${s.strategy}`}><td><b>{s.strategy}</b><div className="td-ex">{s.engine}{s.trades < 20 ? ' · few trades' : ''}</div></td><td className="td-num td-mut">{s.trades}</td><td className="td-num td-mut">{s.winRate}%</td><td className="td-div"><div className="td-dv"><span className={s.netR >= 0 ? 'pos' : 'neg'} style={{ width: `${(Math.abs(s.netR) / maxAbs) * 48}%` }} /></div></td><td className={`td-num td-r ${toneOf(s.netR)}`}>{sgnR(s.netR)}</td></tr>)}
+            {score.map((s) => <tr key={`${s.engine}${s.strategy}`} className={s.disabled ? 'td-off' : undefined} title={s.disabled ? 'Disabled by the owner: not evaluated and not traded. Its past trades stay here.' : undefined}><td><b>{s.strategy}</b>{s.disabled ? <span className="td-offpill">Disabled</span> : null}<div className="td-ex">{s.engine}{s.trades < 20 ? ' · few trades' : ''}</div></td><td className="td-num td-mut">{s.trades}</td><td className="td-num td-mut">{s.winRate}%</td><td className="td-div"><div className="td-dv"><span className={s.netR >= 0 ? 'pos' : 'neg'} style={{ width: `${(Math.abs(s.netR) / maxAbs) * 48}%` }} /></div></td><td className={`td-num td-r ${toneOf(s.netR)}`}>{sgnR(s.netR)}</td></tr>)}
           </tbody></table>}
         </section>
 

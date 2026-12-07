@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// These tests pin each strategy's own rules, so they run with nothing owner-disabled (DISABLED_STRATEGIES, 7 Dec).
+vi.mock('@fno/shared', async (orig) => ({ ...(await orig<typeof import('@fno/shared')>()), isStrategyDisabled: () => false }));
 import { evaluateFreshStrategies, FRESH_TREND_TRAIL_ATR, type FreshBar, type FreshContext } from '../strategies.js';
 import { advanceFreshPosition, freshTrailingStop, FRESH_TREND_MAX_HOLD_BARS, type FreshPaperPosition } from '../paper.js';
 import { at, position } from './fixtures.js';

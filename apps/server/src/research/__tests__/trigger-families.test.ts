@@ -106,24 +106,26 @@ describe('no universal displacement gate', () => {
 });
 
 describe('stages: research families paper-trade, nothing has earned PAPER', () => {
-  it('12 Nov: every strategy on again — RESEARCH_PAPER_TRADING on, A4 / S1 reinstated, the SWEEP_CLOSE restatements still RETIRED, nothing promoted to PAPER', () => {
+  it('7 Dec: the owner-disabled negatives are RETIRED, every other research family still paper-trades, nothing promoted to PAPER', () => {
     expect(RESEARCH_PAPER_TRADING).toBe(true);
     expect(TRIGGER_PROMOTIONS).toEqual({});
     const stages = liveTriggerStages();
     expect(stages.A1).toBe('RETIRED');
     expect(stages.F4).toBe('RETIRED');
-    // Reinstated 12 Nov (owner): no demotions; S1 back at its registry stage, the research families PAPER_RESEARCH.
-    expect(Object.keys(TRIGGER_DEMOTIONS)).toEqual([]);
-    expect(stages.A4).toBe('PAPER_RESEARCH');
-    expect(stages.S1).not.toBe('SHADOW');
+    // 7 Dec (owner): every legacy family with a negative record, and S1, RETIRED (DISABLED_STRATEGIES).
+    const off = ['A3', 'A4', 'A6', 'B1', 'B3', 'C1', 'C2', 'E1', 'F1', 'F3', 'S1'];
+    expect(Object.keys(TRIGGER_DEMOTIONS).sort()).toEqual([...off].sort());
+    for (const id of off) expect(stages[id], id).toBe('RETIRED');
+    for (const id of ['A2', 'A5', 'B2', 'B4', 'C3', 'D1', 'D2', 'D3', 'F2']) expect(stages[id], id).toBe('PAPER_RESEARCH');
     for (const [id, st] of Object.entries(stages)) if (!['A1', 'F4', 'S1'].includes(id)) expect(['PAPER_RESEARCH', 'RETIRED'], id).toContain(st);
     expect(Object.values(stages).filter((x) => x === 'PAPER')).toEqual([]);
     expect(PAPER_TRADING_STAGES).toEqual(['PAPER_RESEARCH', 'PAPER', 'ACTIVE']);
   });
   it('RESEARCH_PAPER_TRADING off puts every research family back to SHADOW (rollback without a deploy)', () => {
-    expect(resolveTriggerStage('A3', 'SHADOW', {}, {}, false)).toBe('SHADOW');
-    expect(resolveTriggerStage('A3', 'SHADOW', {}, {}, true)).toBe('PAPER_RESEARCH');
-    expect(resolveTriggerStage('A1', 'RETIRED', {}, {}, true)).toBe('RETIRED');
+    // The mechanism, with no code-level demotion (A3 itself is owner-disabled since 7 Dec).
+    expect(resolveTriggerStage('A3', 'SHADOW', {}, {}, false, {})).toBe('SHADOW');
+    expect(resolveTriggerStage('A3', 'SHADOW', {}, {}, true, {})).toBe('PAPER_RESEARCH');
+    expect(resolveTriggerStage('A1', 'RETIRED', {}, {}, true, {})).toBe('RETIRED');
   });
   it('a code-level demotion only lowers a stage; a promotion above it is capped, an env demotion below it still applies', () => {
     const demo = { X1: { stage: 'SHADOW' as const, evidence: 'test', approvedOn: '2026-10-08' } };
@@ -145,7 +147,7 @@ describe('stages: research families paper-trade, nothing has earned PAPER', () =
     expect(rejected).toEqual(['junk']);
     expect(resolveTriggerStage('A2', 'SHADOW', {}, overrides, true)).toBe('PAPER_RESEARCH');
     expect(resolveTriggerStage('B2', 'SHADOW', {}, overrides, true)).toBe('RESEARCH');
-    expect(resolveTriggerStage('A3', 'SHADOW', {}, overrides, true)).toBe('SHADOW');
+    expect(resolveTriggerStage('A3', 'SHADOW', {}, overrides, true, {})).toBe('SHADOW');
     const promoted = { A2: { stage: 'PAPER' as const, evidence: 'OOS pass + 30 forward trades', approvedOn: '2026-12-01' } };
     expect(resolveTriggerStage('A2', 'SHADOW', promoted, {})).toBe('PAPER');
     expect(resolveTriggerStage('A1', 'RETIRED', { A1: { stage: 'PAPER', evidence: 'x', approvedOn: 'x' } }, {})).toBe('RETIRED');

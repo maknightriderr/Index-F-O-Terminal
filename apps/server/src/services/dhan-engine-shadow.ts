@@ -13,7 +13,7 @@ import {
   DHAN_GAMMA_ID, DHAN_GAMMA_VERSION, DHAN_SETUP_VERSION, type EngineBar, type FootprintBar, type GammaResult, type GammaSample, type SetupContext, type SetupResult,
   DHAN_GAMMA_RULES, type FreshBar, type GammaBreakWatch,
 } from '@fno/analytics';
-import { getSessionWindow, type Exchange, type OptionChain } from '@fno/shared';
+import { getSessionWindow, isStrategyDisabled, type Exchange, type OptionChain } from '@fno/shared';
 import { sql } from '../lib/db.js';
 import { redis } from '../lib/redis.js';
 import { logger } from '../lib/logger.js';
@@ -237,7 +237,8 @@ export const dhanShadowFiveBusy = () => five.busy;
 export const dhanShadowFiveStatus = () => ({ recorded: { ...five.recorded }, firstFailures: [...five.failures].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, c]) => ({ k, c })) });
 
 export async function evaluateDhanShadowFive(now: number, health: Health): Promise<number> {
-  if (five.busy) return 0;
+  // 7 Dec 2026 (owner): disabled with the other negative strategies (DISABLED_STRATEGIES) — not evaluated at all.
+  if (five.busy || isStrategyDisabled(DHAN_E_5M_ID)) return 0;
   five.busy = true;
   let n = 0;
   try {

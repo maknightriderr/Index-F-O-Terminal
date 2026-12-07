@@ -50,7 +50,7 @@ import {
 } from '../trigger-router.js';
 import { structureSequenceRefusal, lifecycleIdOf, type LiveLifecycle } from '../structure-live.js';
 import { setupConfidenceRefusal } from '../validation-gates.js';
-import { INDICATOR_CONFIDENCE_MODE, PAPER_TRADING_STAGES, paperResearchStamp, liveLogicStamp, resolveTriggerStage } from '../../config/trading-flags.js';
+import { INDICATOR_CONFIDENCE_MODE, PAPER_TRADING_STAGES, paperResearchStamp, liveLogicStamp, resolveTriggerStage, S1_TRADING } from '../../config/trading-flags.js';
 import { strategyFamilyOfSetup } from '../backtesting.js';
 import {
   NOT_MEASURED,
@@ -492,9 +492,10 @@ describe('11. S1 and indicator behaviour otherwise unchanged; research families 
     expect(swept.history.some((h) => h.reason === 'NO_DISPLACEMENT')).toBe(true);
     expect(routeSession(series).all.some((c) => c.triggerId === 'A2' && c.decisionIndex === start + 7)).toBe(true);
   });
-  it('A2 / A3 / B1 / D3 are PAPER_RESEARCH, need no displacement and pass the structure chain\'s sequence gate', () => {
+  it('A2 / B2 / D3 are PAPER_RESEARCH, need no displacement and pass the structure chain\'s sequence gate (A3 / B1 owner-disabled 7 Dec)', () => {
     expect([...DISPLACEMENT_REQUIRED_BY].sort()).toEqual(['C2', 'S1']);
-    for (const id of ['A2', 'A3', 'B1', 'D3']) {
+    for (const id of ['A3', 'B1']) expect(liveRoutedTriggerIds(), id).not.toContain(id);
+    for (const id of ['A2', 'B2', 'D3']) {
       expect(/DISPLACEMENT/.test(TRIGGER_REGISTRY.find((t) => t.triggerId === id)!.exactRule), id).toBe(false);
       expect(liveRoutedTriggerIds()).toContain(id);
       const rc = routed(candidate(id));
@@ -582,10 +583,9 @@ describe('12. no broker / live-order path', () => {
     for (const f of files) expect(readFileSync(f, 'utf8'), f).not.toMatch(/placeOrder|place_order|\/orders\b|modifyOrder|kite\.place/i);
     // Reads every server source file: ~2 s alone, past the 5 s default under a parallel run on a synced folder.
   }, 30_000);
-  it('12 Nov: every strategy on again — A4 / S1 reinstated, research families paper-traded, nothing promoted to PAPER', () => {
-    for (const [id, st] of Object.entries(liveTriggerStages())) {
-      if (id === 'S1') expect(st).toBe('ACTIVE');
-      else expect(['PAPER_RESEARCH', 'RETIRED'], id).toContain(st);
-    }
+  it('7 Dec: owner-disabled negatives (S1 included) RETIRED, the rest paper-traded, nothing promoted to PAPER', () => {
+    for (const [id, st] of Object.entries(liveTriggerStages())) expect(['PAPER_RESEARCH', 'RETIRED'], id).toContain(st);
+    expect(liveTriggerStages().S1).toBe('RETIRED');
+    expect(S1_TRADING).toBe(false);
   });
 });

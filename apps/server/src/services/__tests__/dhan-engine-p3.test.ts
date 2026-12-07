@@ -18,6 +18,9 @@ vi.mock('../ensure-capture-schema.js', () => ({ schemaFileReady: (f: string) => 
 
 // The setups themselves are tested in packages/analytics; here a fixed evaluation drives the recorder.
 const fixed = { results: [] as any[], sessionWindow: 'PRIMARY', regime: { regime: 'SIDEWAYS' } };
+// The 5-minute setup E is owner-disabled since 7 Dec (DISABLED_STRATEGIES); its recorder is tested with the switch off and on.
+const off = vi.hoisted(() => ({ fiveMinute: false }));
+vi.mock('@fno/shared', async (orig) => ({ ...(await orig<typeof import('@fno/shared')>()), isStrategyDisabled: (id: string) => (id === 'DHAN_E_ORDER_FLOW_5M' ? off.fiveMinute : false) }));
 vi.mock('@fno/analytics', async (orig) => ({ ...(await orig<typeof import('@fno/analytics')>()), evaluateDhanSetups: vi.fn(() => fixed) }));
 
 const store = await import('../order-flow-store.js');
@@ -78,6 +81,14 @@ describe('shadow recorder', () => {
     expect(shadow.dhanShadowStatus()).toMatchObject({ recorded: { SIGNAL: 1, NO_TRADE: 1 }, firstFailures: [{ k: 'DHAN_C_FAILED_AUCTION_CVD:A2_SWEEP', c: 1 }] });
     expect((await shadow.dhanShadowSignals('2026-11-09')).length).toBe(2);
     expect(analytics.evaluateDhanSetups).toHaveBeenCalledTimes(1);
+  });
+  it('7 Dec: the owner-disabled 5-minute setup E is not evaluated at all', async () => {
+    off.fiveMinute = true;
+    try {
+      const calls = (analytics.evaluateDhanSetups as any).mock.calls.length;
+      expect(await shadow.evaluateDhanShadowFive(OPEN + 300_001, healthy)).toBe(0);
+      expect((analytics.evaluateDhanSetups as any).mock.calls.length).toBe(calls);
+    } finally { off.fiveMinute = false; }
   });
   it('the 5-minute setup E is recorded under its own id per 5-minute bar, and (12 Nov) its SIGNALs go to the paper path', async () => {
     const paper = vi.fn(async () => ({ decision: 'FILLED', candidateId: 'c1' }));

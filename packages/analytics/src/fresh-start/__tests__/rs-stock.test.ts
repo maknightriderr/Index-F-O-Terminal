@@ -1,6 +1,9 @@
 // 2.0 NEW_RS_STOCK_V1: a stock leading / lagging NIFTY with aligned futures OI, entered on a VWAP / EMA20 hold or a
 // tight-base break. Same synthetic session as trend-strategies.test.ts (ATR ~1.5-2, rising 15-minute trend).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// These tests pin each strategy's own rules, so they run with nothing owner-disabled (DISABLED_STRATEGIES, 7 Dec).
+vi.mock('@fno/shared', async (orig) => ({ ...(await orig<typeof import('@fno/shared')>()), isStrategyDisabled: () => false }));
 import { evaluateFreshStrategies, FRESH_ALL_STRATEGIES, FRESH_SHADOW_STRATEGIES, FRESH_INTEL_MAX_AGE_MS, type FreshBar, type FreshContext, type FreshStockIntel } from '../strategies.js';
 
 const open = 1800000000000;

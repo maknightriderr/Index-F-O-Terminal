@@ -1,6 +1,9 @@
 // 2.0 NEW_MCX_FLOW_V1 (a commodity trend the inferred aggressive volume confirms), the index order-flow veto and the
 // order-block shadow tag. Same synthetic session as rs-stock.test.ts (ATR ~1.5-2, rising 15-minute trend, VWAP 101.2).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// These tests pin each strategy's own rules, so they run with nothing owner-disabled (DISABLED_STRATEGIES, 7 Dec).
+vi.mock('@fno/shared', async (orig) => ({ ...(await orig<typeof import('@fno/shared')>()), isStrategyDisabled: () => false }));
 import { evaluateFreshStrategies, freshMcxFlowDiagnostic, FRESH_ALL_STRATEGIES, FRESH_SHADOW_STRATEGIES, type FreshBar, type FreshContext, type FreshIndexIntel } from '../strategies.js';
 import type { FreshFlowBar } from '../order-flow-evidence.js';
 

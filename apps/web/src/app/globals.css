@@ -1543,6 +1543,8 @@ html, body {
 .td-row { cursor: pointer; } .td-row:hover td { background: var(--surface-card-alt); }
 .td-sym { font-weight: 600; font-size: 13.5px; color: var(--text-primary); } .td-sym:hover { color: var(--desk-accent); }
 .td-ex { font: 10px var(--font-mono); color: var(--text-muted); letter-spacing: .04em; }
+.td-off > td { opacity: .55; }
+.td-offpill { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--border-secondary); border-radius: 3px; font: 9px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); vertical-align: 1px; }
 .td-big { font-size: 14px; font-weight: 500; }
 .td-stale td { opacity: .6; }
 .td-range { position: relative; width: 96px; height: 4px; margin: 4px 0; border-radius: 2px; background: linear-gradient(90deg, color-mix(in srgb, var(--negative) 45%, transparent), color-mix(in srgb, var(--text-muted) 25%, transparent), color-mix(in srgb, var(--positive) 45%, transparent)); }
