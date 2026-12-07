@@ -48,6 +48,7 @@ import {
   diagnosticsSetupOutcomes,
   diagnosticsMajorMoves,
   diagnosticsShadow,
+  diagnosticsSlotRefusals,
   type DiagnosticsQuery,
 } from '../services/signal-diagnostics.js';
 import { TRIGGER_REGISTRY, DISPLACEMENT_REQUIRED_BY } from '@fno/analytics';
@@ -181,6 +182,17 @@ export function createDiagnosticsRoutes(): Router {
       res.json({ success: true, data: { note: SIMULATION_NOTE, rows: await diagnosticsShadow(q) } });
     } catch (err: any) {
       logger.error({ error: err.message }, 'Signal diagnostics shadow failed');
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 7 Dec 2026: what the paper-trade slot did with each trigger family's candidates (each candidate counted once). Read-only.
+  router.get('/slot-refusals', async (req: Request, res: Response) => {
+    try {
+      const trigger = typeof req.query.trigger === 'string' && /^[A-Z0-9_]{1,40}$/.test(req.query.trigger.trim().toUpperCase()) ? req.query.trigger.trim().toUpperCase() : null;
+      res.json({ success: true, data: { note: SIMULATION_NOTE, rows: await diagnosticsSlotRefusals(parseQuery(req), trigger) } });
+    } catch (err: any) {
+      logger.error({ error: err.message }, 'Signal diagnostics slot refusals failed');
       res.status(500).json({ success: false, error: err.message });
     }
   });
