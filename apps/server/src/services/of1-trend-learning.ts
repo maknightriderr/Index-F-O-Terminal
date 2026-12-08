@@ -132,9 +132,12 @@ export async function loadFamilyOutcomes(): Promise<Of1Outcome[]> {
 // More lessons (owner, 16 Nov): late session, expiry day, after a losing streak — the shared lesson rules
 // (packages/analytics/src/learning/lessons.ts), on the same closed legacy trades since the re-enable mark. Counter-trend
 // and quiet-market stay the rules above (regime-based); these three add what those cannot see.
+// 8 Dec (owner): the trend and quiet features are now RECORDED on each closed legacy trade too, from the regime on its
+// signal (the same reading the regime rules above use), so the lessons page can show COUNTER_TREND / QUIET_MARKET
+// stats per legacy strategy. Measurement only: legacyLessonRefusal still applies only the three lessons below.
 // ============================================================
 export const LEGACY_LESSONS_REFRESH_MS = 5 * 60_000;
-export interface LegacyClosed { family: string; direction: string | null; session: string; mintedAt: number; closedAt: number | null; netR: number | null; exchange: string | null; expiry: string | null; logicVersion: string | null }
+export interface LegacyClosed { family: string; direction: string | null; session: string; mintedAt: number; closedAt: number | null; netR: number | null; exchange: string | null; expiry: string | null; logicVersion: string | null; /** Regime recorded on the trade's signal (signals.market_regime); null when unknown. */ regime?: string | null }
 const IST_MS = 19_800_000;
 const istDay = (t: number) => new Date(t + IST_MS).toISOString().slice(0, 10);
 const asExchange = (x: string | null): Exchange | null => (x === 'NSE' || x === 'BSE' || x === 'MCX' ? x : null);
@@ -144,6 +147,11 @@ export function legacyMinutesToClose(exchange: string | null, at: number): numbe
   return s && at <= s.close ? Math.round((s.close - at) / 60_000) : null;
 }
 const isExpiryDay = (expiry: string | null, at: number) => (expiry ? String(expiry).slice(0, 10) === istDay(at) : null);
+/** Trend / quiet at entry from the recorded regime (the regime rules' reading); null when no regime was recorded. */
+export function legacyMarketRead(direction: string | null, regime: string | null | undefined): { trend: TrendAlignment | null; quiet: boolean | null } {
+  if (regime == null || regime === '') return { trend: null, quiet: null };
+  return { trend: trendAlignment(direction, regime), quiet: QUIET_REGIMES.has(regime) };
+}
 
 /** Closed legacy trades -> lesson outcomes (only trades since the re-enable mark). Pure. */
 export function legacyLessonOutcomes(rows: readonly LegacyClosed[]): LessonOutcome[] {
@@ -151,13 +159,14 @@ export function legacyLessonOutcomes(rows: readonly LegacyClosed[]): LessonOutco
   const history = counted.map((r) => ({ strategy: r.family, direction: r.direction, session: r.session, closedAt: r.closedAt, netR: r.netR }));
   return counted.filter((r) => r.netR != null && Number.isFinite(r.netR) && r.direction != null).map((r) => ({
     strategy: r.family, at: r.mintedAt, netR: r.netR!,
-    features: { trend: null, quiet: null, minutesToClose: legacyMinutesToClose(r.exchange, r.mintedAt), expiryDay: isExpiryDay(r.expiry, r.mintedAt), priorLossStreak: lessonLossStreak(history, r.family, r.direction!, r.session, r.mintedAt) },
+    features: { ...legacyMarketRead(r.direction, r.regime), minutesToClose: legacyMinutesToClose(r.exchange, r.mintedAt), expiryDay: isExpiryDay(r.expiry, r.mintedAt), priorLossStreak: lessonLossStreak(history, r.family, r.direction!, r.session, r.mintedAt) },
   }));
 }
 
 export async function loadLegacyClosed(): Promise<LegacyClosed[]> {
-  const view = await listPaperTrades(2000);
-  return view.trades.filter((t) => t.netR != null && t.family).map((t) => ({ family: t.family!, direction: t.direction ?? null, session: istDay(t.mintedAt), mintedAt: t.mintedAt, closedAt: t.exitAt ?? null, netR: t.netR, exchange: t.exchange ?? null, expiry: t.expiry ?? null, logicVersion: t.logicVersion ?? null }));
+  const [view, history] = await Promise.all([listPaperTrades(2000), getTradeSetupHistory(2000)]);
+  const regime = new Map(history.map((r) => [r.id, r.regime ?? null]));
+  return view.trades.filter((t) => t.netR != null && t.family).map((t) => ({ family: t.family!, direction: t.direction ?? null, session: istDay(t.mintedAt), mintedAt: t.mintedAt, closedAt: t.exitAt ?? null, netR: t.netR, exchange: t.exchange ?? null, expiry: t.expiry ?? null, logicVersion: t.logicVersion ?? null, regime: regime.get(t.id) ?? null }));
 }
 
 let lessons: { learned: LearnedLessons; closed: LegacyClosed[]; at: number } | null = null;

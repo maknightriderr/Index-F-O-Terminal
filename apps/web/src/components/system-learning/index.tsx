@@ -16,11 +16,13 @@ import { PageHeader } from '@/components/ui/card';
 import React, { useState } from 'react';
 import { useLearning } from '@/lib/use-learning';
 import { api } from '@/lib/api';
+import { LessonsPanel } from './lessons-panel';
 
-type Tab = 'overview' | 'errors' | 'recurring' | 'expected' | 'root-causes' | 'protections' | 'regressions' | 'review' | 'history';
+type Tab = 'overview' | 'lessons' | 'errors' | 'recurring' | 'expected' | 'root-causes' | 'protections' | 'regressions' | 'review' | 'history';
 
 const TAB_LABELS: Record<Tab, string> = {
   overview: 'Overview',
+  lessons: 'Strategy Lessons',
   errors: 'Errors',
   recurring: 'Recurring',
   expected: 'Expected',
@@ -239,7 +241,9 @@ export function SystemLearningPage() {
         ))}
       </div>
 
-      {loading && <Empty>loading…</Empty>}
+      {tab === 'lessons' && <LessonsPanel />}
+
+      {loading && tab !== 'lessons' && <Empty>loading…</Empty>}
 
       {/* ---------------- OVERVIEW ---------------- */}
       {tab === 'overview' && !loading && (
