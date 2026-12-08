@@ -92,6 +92,19 @@ describe('legacy engine: more lessons', () => {
     const before = rows.map((r) => ({ ...r, logicVersion: 'old' }));
     expect(legacyLessonOutcomes(before)).toEqual([]);
   });
+  it('records trend / quiet from the regime (stats only): counter-trend and quiet are never refused by this path', () => {
+    const rows = [...Array.from({ length: 10 }, (_, i) => t(i, -0.8, `2026-11-${String(i + 1).padStart(2, '0')}T05:00:00Z`, { regime: 'WEAK_BEAR_TREND' })), ...Array.from({ length: 6 }, (_, i) => t(i, 0.4, `2026-11-${String(i + 1).padStart(2, '0')}T06:00:00Z`, { regime: 'STRONG_BULL_TREND' }))];
+    const out = legacyLessonOutcomes(rows);
+    expect(out[0].features.trend).toBe('COUNTER_TREND');
+    expect(out[0].features.quiet).toBe(false);
+    expect(out[12].features.trend).toBe('WITH_TREND');
+    expect(legacyLessonOutcomes([t(0, 1, '2026-11-01T05:00:00Z', { regime: 'RANGE_BOUND' })])[0].features).toMatchObject({ trend: 'NO_TREND', quiet: true });
+    expect(legacyLessonOutcomes([t(0, 1, '2026-11-01T05:00:00Z')])[0].features).toMatchObject({ trend: null, quiet: null });
+    const learned = learnLessons(out, Date.parse('2026-11-16T05:00:00Z'));
+    expect(learned.byStrategy.A2.lessons.COUNTER_TREND).toMatchObject({ trades: 10, others: 6, block: true });
+    // Measurement only: the legacy refusal path applies late-session / expiry-day / losing-streak, never these.
+    expect(legacyLessonRefusal('A2', 'BULLISH', Date.parse('2026-11-17T05:00:00Z'), 'NSE', '2026-11-30', { learned, closed: rows })).toBeNull();
+  });
   it('session close by exchange (MCX trades late)', () => {
     expect(legacyMinutesToClose('NSE', Date.parse('2026-11-16T09:00:00Z'))).toBe(60);
     expect(legacyMinutesToClose('MCX', Date.parse('2026-11-16T09:00:00Z'))).toBeGreaterThan(300);
