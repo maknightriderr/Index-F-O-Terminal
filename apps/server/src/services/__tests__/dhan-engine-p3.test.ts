@@ -19,8 +19,8 @@ vi.mock('../ensure-capture-schema.js', () => ({ schemaFileReady: (f: string) => 
 // The setups themselves are tested in packages/analytics; here a fixed evaluation drives the recorder.
 const fixed = { results: [] as any[], sessionWindow: 'PRIMARY', regime: { regime: 'SIDEWAYS' } };
 // The 5-minute setup E is owner-disabled since 7 Dec (DISABLED_STRATEGIES); its recorder is tested with the switch off and on.
-const off = vi.hoisted(() => ({ fiveMinute: false }));
-vi.mock('@fno/shared', async (orig) => ({ ...(await orig<typeof import('@fno/shared')>()), isStrategyDisabled: (id: string) => (id === 'DHAN_E_ORDER_FLOW_5M' ? off.fiveMinute : false) }));
+const off = vi.hoisted(() => ({ fiveMinute: false, ids: new Set<string>() }));
+vi.mock('@fno/shared', async (orig) => ({ ...(await orig<typeof import('@fno/shared')>()), isStrategyDisabled: (id: string) => (id === 'DHAN_E_ORDER_FLOW_5M' ? off.fiveMinute : off.ids.has(id)) }));
 vi.mock('@fno/analytics', async (orig) => ({ ...(await orig<typeof import('@fno/analytics')>()), evaluateDhanSetups: vi.fn(() => fixed) }));
 
 const store = await import('../order-flow-store.js');
@@ -81,6 +81,20 @@ describe('shadow recorder', () => {
     expect(shadow.dhanShadowStatus()).toMatchObject({ recorded: { SIGNAL: 1, NO_TRADE: 1 }, firstFailures: [{ k: 'DHAN_C_FAILED_AUCTION_CVD:A2_SWEEP', c: 1 }] });
     expect((await shadow.dhanShadowSignals('2026-11-09')).length).toBe(2);
     expect(analytics.evaluateDhanSetups).toHaveBeenCalledTimes(1);
+  });
+  it('9 Dec: an owner-disabled 15-minute setup (E) gets no signal row and no paper trade; the others still do', async () => {
+    off.ids = new Set(['DHAN_E_ORDER_FLOW', 'DHAN_E1_VALUE_REENTRY']);
+    try {
+      const paper = vi.fn(async () => ({ decision: 'FILLED', candidateId: 'c1' }));
+      shadow.setDhanPaperHandler(paper);
+      fixed.results = [sig('SIGNAL'), sig('SIGNAL', { setup: 'E', strategy: 'DHAN_E_ORDER_FLOW' })];
+      await trade(OPEN + 1000, 100, 10, 'BUY');
+      await store.closeFlowBars(OPEN + Q + 1, true);
+      expect(await shadow.evaluateDhanShadow(OPEN + Q + 1, healthy)).toBe(1);
+      await vi.waitFor(() => expect(paper).toHaveBeenCalledTimes(1));
+      expect((paper.mock.calls[0] as any)[0].result.strategy).toBe('DHAN_A_SWEEP_ABSORPTION');
+      expect((await pg.query<any>('SELECT strategy FROM dhan_engine_signals')).rows.map((r) => r.strategy)).toEqual(['DHAN_A_SWEEP_ABSORPTION']);
+    } finally { off.ids = new Set(); }
   });
   it('7 Dec: the owner-disabled 5-minute setup E is not evaluated at all', async () => {
     off.fiveMinute = true;

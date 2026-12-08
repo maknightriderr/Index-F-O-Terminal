@@ -204,6 +204,8 @@ export async function evaluateDhanShadow(now: number, health: Health): Promise<n
         n++;
         state.latest.set(symbol, { at: last, day: istSession(last), setups: radarOf(ev.results) });
         for (const r of ev.results) {
+          // Owner-disabled setups (9 Dec: E and E1): no signal row, no paper trade.
+          if (isStrategyDisabled(r.strategy)) continue;
           if (r.status === 'NO_SETUP') { const k = `${r.strategy}:${r.failed}`; state.failures.set(k, (state.failures.get(k) ?? 0) + 1); continue; }
           state.recorded[r.status]++;
           if (r.status === 'SIGNAL') logger.info({ event: 'dhanShadowSignal', symbol, strategy: r.strategy, side: r.side, barTime: new Date(last).toISOString(), score: r.score?.total, plan: r.plan, window: ev.sessionWindow }, 'Dhan engine setup signal (recorded; paper decision follows when paper is on)');
