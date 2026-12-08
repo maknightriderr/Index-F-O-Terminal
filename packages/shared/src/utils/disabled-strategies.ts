@@ -41,6 +41,12 @@ export const DISABLED_STRATEGIES: Readonly<Record<string, DisabledStrategy>> = O
   NEW_INDEX_BREADTH_V1: { engine: 'NEW', evidence: '1 trade, 0% win, -1.01R' },
   NEW_MOMENTUM_BREAKOUT_V1: { engine: 'NEW', evidence: '2 trades, 0% win, -1.27R' },
   DHAN_E_ORDER_FLOW_5M: { engine: 'NEW', evidence: '4 trades, 0% win, -1.78R' },
+  // 9 Dec 2026 (owner): every remaining strategy that decides on Dhan order flow. The feed's buy/sell sides are
+  // estimated and only ~29% of traded volume was reconciled (dhanFeedQuality, 8 Dec), so its delta is a thin sample.
+  // The Dhan feed itself stays on (quotes, Greeks, candles and futures prices come from it).
+  NEW_MCX_FLOW_V1: { engine: 'NEW', evidence: 'Disabled 9 Dec: decides on order flow (~29% of volume reconciled); 0 closed trades' },
+  DHAN_E_ORDER_FLOW: { engine: 'NEW', evidence: 'Disabled 9 Dec: decides on order flow (~29% of volume reconciled); paper 1 trade +0.53R, recorded-signal validation 97 trades -0.04R net' },
+  DHAN_E1_VALUE_REENTRY: { engine: 'NEW', evidence: 'Disabled 9 Dec: decides on order flow (~29% of volume reconciled); recorded-signal validation 7 trades +0.22R net' },
 });
 
 export function isStrategyDisabled(id: string | null | undefined): boolean {
