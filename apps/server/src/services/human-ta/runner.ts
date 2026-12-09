@@ -15,8 +15,14 @@ import { sendTelegramMessage } from '../../lib/telegram.js';
 import { dhanDailyBars } from '../dhan-daily.js';
 
 export const HTA_MARKETS: ReadonlySet<string> = new Set(['NSE_INDEX_OPTIONS', 'BSE_VERIFIED_OPTIONS', 'MCX_VERIFIED_FUTURES_OPTIONS']);
-/** Entry window of an HTA candidate (the adapter waits for books inside it). */
-export const HTA_ENTRY_WINDOW_MS = 45_000;
+/**
+ * Entry window of an HTA candidate (the adapter waits for books, and since 9 Dec for a fresh reference trade, inside it).
+ * 9 Dec: 45 s -> 90 s. The window starts at the bar's evaluation, before the option chain is fetched and the paper
+ * queue runs, and on 8-9 Dec most HTA refusals came 20-57 s after the bar close for want of a fresh price. The entry
+ * is still refused if the underlying has run more than 0.25 ATR past the signal close (EXTENDED_ENTRY), and it is
+ * still inside the bar after the signal (the next evaluation is 5 minutes later).
+ */
+export const HTA_ENTRY_WINDOW_MS = 90_000;
 const CHAIN_KEEP_MS = 30 * 60_000;
 
 export interface HtaRef { id: string; name: string; market: string; exchange: string }
@@ -100,7 +106,7 @@ export class HumanTaRunner {
         id: `${FRESH_PACK_VERSION}:${c.sourceEpoch}:${parentId}:${HTA_STRATEGY_ID}`, parentId, version: FRESH_PACK_VERSION, strategy: HTA_STRATEGY_ID as FreshCandidate['strategy'],
         direction: s.side, instrument: c.instrument, sourceEpoch: c.sourceEpoch, session: c.session, at: c.now, referenceEntry: s.entry, stop: s.stop, target: s.target, atr: s.atr15,
         expiresAt: Math.min(c.now + HTA_ENTRY_WINDOW_MS, c.sessionClose - 3_600_000), exitProfile: 'TARGET', origin: barTime, allowedStrikes: strikes,
-        evidence: { hta: { ...s, optionStrikeOnChain: strikes[0], basis: Math.round(basis * 100) / 100 } },
+        evidence: { hta: { ...s, optionStrikeOnChain: strikes[0], basis: Math.round(basis * 100) / 100 }, entryWindowMs: HTA_ENTRY_WINDOW_MS },
       };
       let decision: string;
       try { decision = await this.deps.enter(candidate); } catch (err: any) { decision = err instanceof Error && /^[A-Z_]+$/.test(err.message) ? err.message : 'PAPER_PATH_FAILED'; }

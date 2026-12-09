@@ -154,7 +154,8 @@ import {
   netRiskReward,
   sessionEndExitTime,
 } from './validation-gates.js';
-import { INDICATOR_CONFIDENCE_MODE, locationGateEnforced, INDICATOR_TRADING } from '../config/trading-flags.js';
+import { INDICATOR_CONFIDENCE_MODE, locationGateEnforced, INDICATOR_TRADING, LEGACY_ENTRY_FILTERS } from '../config/trading-flags.js';
+import { legacyEntryFilterRefusal } from './legacy-entry-filters.js';
 import type { ExposureSnapshot } from './exposure-tracker.js';
 import { stopOvershootPct } from './stop-overshoot.js';
 import type { NoTradeCode, TradeDecision } from '@fno/shared';
@@ -3629,7 +3630,10 @@ async function resolveStickyTradeSetup(
     // Learning (owner, 12-13 Nov): a strategy that has lost on average over 10 closed counter-trend trades no longer
     // trades against the regime; the next-best candidate is tried instead.
     // 16 Nov: plus late session / expiry day / after a losing streak (the shared lesson rules).
-    preMint: async (entry) => learnedRefusal(entry.slot.source, entry.slot.direction, regime, familyLearning()) ?? legacyLessonRefusal(entry.slot.source, entry.slot.direction, decisionNow(), exchange, (entry.chain ?? chain)?.expiry ?? null, legacyLessons()) ?? preMintCheck(entry.setup, entry.chain ?? chain, decisionNow()),
+    // 9 Dec (owner): last, the legacy entry filters (no single-stock options, cost under 0.15R) — so a candidate
+    // refused by them is one that would otherwise have been minted; it is recorded and graded like any other.
+    preMint: async (entry) => learnedRefusal(entry.slot.source, entry.slot.direction, regime, familyLearning()) ?? legacyLessonRefusal(entry.slot.source, entry.slot.direction, decisionNow(), exchange, (entry.chain ?? chain)?.expiry ?? null, legacyLessons()) ?? preMintCheck(entry.setup, entry.chain ?? chain, decisionNow())
+      ?? legacyEntryFilterRefusal({ enabled: LEGACY_ENTRY_FILTERS, exchange, underlying, setup: entry.setup }),
     // The traded setup's watch ends here (TRADED) — under the same id it was watched with.
     onSelected: async (slot) => {
       await endWatchRow(setupWatchKey(exchange, underlying, mode, today), { exchange, underlying }, slot.candidateId, 'FILLED', decisionNow());

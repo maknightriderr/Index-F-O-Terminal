@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('../../lib/logger.js', () => ({ logger: { info() {}, warn() {}, error() {}, debug() {} } }));
 vi.mock('../../lib/telegram.js', () => ({ sendTelegramMessage: vi.fn(async () => undefined) }));
 vi.mock('../dhan-daily.js', () => ({ dhanDailyBars: () => [] }));
-const { HumanTaRunner, htaChainOf, daysToExpiry } = await import('../human-ta/runner.js');
+const { HumanTaRunner, htaChainOf, daysToExpiry, HTA_ENTRY_WINDOW_MS } = await import('../human-ta/runner.js');
 const { freshAccountId } = await import('@fno/analytics');
 
 const OPEN = Date.parse('2026-11-16T03:45:00Z');
@@ -41,6 +41,10 @@ describe('Human TA runner', () => {
     expect(c.allowedStrikes.length).toBeGreaterThan(0);
     for (const k of c.allowedStrikes) expect([1160, 1170, 1180, 1190, 1200, 1210, 1240]).toContain(Math.round(k)); // back on the chain's strikes
     expect(freshAccountId(c)).toContain(':HTA:');
+    // 9 Dec: a 90 s entry window from the evaluation (was 45 s), recorded on the candidate.
+    expect(HTA_ENTRY_WINDOW_MS).toBe(90_000);
+    expect(c.expiresAt - c.at).toBe(90_000);
+    expect(c.evidence.entryWindowMs).toBe(90_000);
     expect((alert.mock.calls[0] as any[])[0]).toMatch(/Human TA · NIFTY BUY CE[\s\S]*Paper decision: FILLED/);
     expect(await runner.onBar({ id: 'NSE_FO:1', name: 'NIFTY', market: 'NSE_INDEX_OPTIONS', exchange: 'NSE' }, context(now + 1000))).toBeNull(); // same bar
     expect(await runner.onBar({ id: 'NSE_CM:1', name: 'RELIANCE', market: 'NSE_STOCK_OPTIONS', exchange: 'NSE' }, context())).toBeNull(); // not its market

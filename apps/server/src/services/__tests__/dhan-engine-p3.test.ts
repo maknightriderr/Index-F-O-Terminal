@@ -96,6 +96,21 @@ describe('shadow recorder', () => {
       expect((await pg.query<any>('SELECT strategy FROM dhan_engine_signals')).rows.map((r) => r.strategy)).toEqual(['DHAN_A_SWEEP_ABSORPTION']);
     } finally { off.ids = new Set(); }
   });
+  it('9 Dec: with every 15-minute setup (A-D, E, E1) owner-disabled, nothing is evaluated: no context, no row, no radar', async () => {
+    off.ids = new Set(Object.values(analytics.DHAN_SETUP_IDS));
+    try {
+      expect(shadow.dhanSetupsAllDisabled()).toBe(true);
+      fixed.results = [sig('SIGNAL')];
+      await trade(OPEN + 1000, 100, 10, 'BUY');
+      await store.closeFlowBars(OPEN + Q + 1, true);
+      const calls = vi.mocked(analytics.evaluateDhanSetups).mock.calls.length;
+      expect(await shadow.evaluateDhanShadow(OPEN + Q + 1, healthy)).toBe(0);
+      expect(vi.mocked(analytics.evaluateDhanSetups).mock.calls.length).toBe(calls);
+      expect((await pg.query<any>('SELECT 1 FROM dhan_engine_signals')).rows).toEqual([]);
+      expect(shadow.dhanShadowStatus().latest).toEqual({});
+    } finally { off.ids = new Set(); }
+    expect(shadow.dhanSetupsAllDisabled()).toBe(false);
+  });
   it('7 Dec: the owner-disabled 5-minute setup E is not evaluated at all', async () => {
     off.fiveMinute = true;
     try {

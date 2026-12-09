@@ -70,6 +70,49 @@ describe('fresh-start entry window and adapter evidence (6 Nov)',()=>{
   });
 });
 
+describe('a quiet reference inside the entry window (9 Dec: HTA lost 16 of 32 signals to STALE_* refusals)',()=>{
+  const clear=()=>pg.exec('TRUNCATE fresh_paper_events,fresh_paper_positions,fresh_candidates,fresh_parent_moves,fresh_paper_accounts CASCADE');
+
+  it('waits for its next trade instead of refusing STALE_EXACT_REFERENCE at once',async()=>{
+    await clear();
+    const s=await setup();s.refs();s.books();s.skip(6000); // last trade 6 s old (> 5 s) and the feed silent: stale
+    const c=s.candidate(10_000);
+    setTimeout(()=>{s.refs();s.books();},1500); // the next trade (and fresh books) 1.5 s later
+    const prepared=await s.adapter.prepare(c);
+    expect(prepared,JSON.stringify(s.refusal.mock.calls)).not.toBeNull();expect(s.refusal).not.toHaveBeenCalled();
+    expect(prepared!.netRR).toBeGreaterThan(0);
+    s.feed.close();
+  },15_000);
+
+  it('still refuses STALE_EXACT_REFERENCE when no trade comes before the window\'s pricing time ends',async()=>{
+    const s=await setup();s.refs();s.books();s.skip(6000);
+    const t0=Date.now();
+    // 4.5 s window - 3 s finish reserve: one 1 s wait, then no time for another.
+    expect(await s.adapter.prepare(s.candidate(4500))).toBeNull();
+    expect(Date.now()-t0).toBeGreaterThanOrEqual(900);
+    expect(s.refusal).toHaveBeenCalledWith(expect.anything(),'STALE_EXACT_REFERENCE',expect.objectContaining({referenceWaits:1}));
+    s.feed.close();
+  },15_000);
+
+  it('a reference that goes quiet between pricing retries is waited for too (was STALE_PLAN_INPUTS at once)',async()=>{
+    await clear();
+    const s=await setup();s.refs(); // a fresh reference, no option books yet: the first pass misses and retries
+    const c=s.candidate(15_000);
+    setTimeout(()=>s.skip(6000),300); // ...then the reference goes quiet (its last trade 6 s old)
+    setTimeout(()=>{s.refs();s.books();},2500); // the next trade and the books arrive
+    const prepared=await s.adapter.prepare(c);
+    expect(prepared,JSON.stringify(s.refusal.mock.calls)).not.toBeNull();expect(s.refusal).not.toHaveBeenCalled();
+    s.feed.close();
+  },20_000);
+
+  it('a window that ended before pricing could start is ENTRY_WINDOW_EXPIRED, not a stale price',async()=>{
+    const s=await setup();s.refs();s.books();
+    expect(await s.adapter.prepare(s.candidate(-1))).toBeNull();
+    expect(s.refusal).toHaveBeenCalledWith(expect.anything(),'ENTRY_WINDOW_EXPIRED',expect.objectContaining({attempts:1,referenceWaits:0}));
+    s.feed.close();
+  });
+});
+
 describe('fresh-start feed watchdog',()=>{
   it('reports a stall only while ticks arrive and none is accepted for 60 s',()=>{
     let now=1_000_000,emit:(t:any[])=>void=()=>{};

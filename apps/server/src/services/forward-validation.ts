@@ -237,6 +237,10 @@ export interface EvidenceCandidate {
   entry: number | null;
   stop: number | null;
   objective: number | null;
+  /** The slot's refusal code (INELIGIBLE) or NOT_SELECTED; null for the selected one (older rows: absent). */
+  code?: string | null;
+  /** 9 Dec 2026: a built candidate's estimated round-trip cost in R (older rows: absent). */
+  costR?: number | null;
 }
 
 /** EVIDENCE_RANK: one slot decision's candidates, each graded on its own levels. */
@@ -258,7 +262,8 @@ export function gradeEvidenceRank(cands: readonly EvidenceCandidate[], bars: rea
   const top = withR.find((x) => x.c.role === 'SELECTED') ?? [...withR].sort((a, b) => a.c.preBuildRank - b.c.preBuildRank)[0] ?? null;
   return {
     predicted: {
-      candidates: cands.map((c) => ({ source: c.source, candidateId: c.candidateId, role: c.role, rank: c.rank, preBuildRank: c.preBuildRank, confirmations: c.confirmations })),
+      // code / costR (9 Dec): so a refusal (e.g. the legacy entry filters) can be graded against what it skipped.
+      candidates: cands.map((c) => ({ source: c.source, candidateId: c.candidateId, role: c.role, rank: c.rank, preBuildRank: c.preBuildRank, confirmations: c.confirmations, code: c.code ?? null, costR: c.costR ?? null })),
     },
     actual: {
       candidates: graded.map((x) => ({ candidateId: x.c.candidateId, confirmations: x.c.confirmations, outcome: x.g.outcome, r: x.g.r, barsToResolve: x.g.barsToResolve })),

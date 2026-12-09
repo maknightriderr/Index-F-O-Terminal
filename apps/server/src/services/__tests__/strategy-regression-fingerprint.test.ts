@@ -124,6 +124,8 @@ function gatesFingerprint() {
 // triggers, S1 variants, ranking and option builder are unchanged).
 // 7 Dec 2026 (owner: disable every strategy with a negative record): A3 A4 A6 B1 B3 C1 C2 E1 F1 F3 and S1 RETIRED
 // (DISABLED_STRATEGIES), so the router and gate fingerprints were re-frozen again; triggers / structure / option unchanged.
+// 9 Dec 2026 (owner: "jo bhi sahi karna hai karo"): B2 RETIRED too, so router / gates re-frozen once more. Checked:
+// with B2 put back, every router / gates hash returns to its 7 Dec value (the entry filters and the rest change none).
 const EXPECTED: Record<string, string> = {
   'triggers:ADANIGREEN': '62dee9119d01b245',
   'triggers:BANKNIFTY': '048a3a11f2a02c77',
@@ -137,14 +139,14 @@ const EXPECTED: Record<string, string> = {
   'structure:KALYANKJIL': 'fc215c1a0d770424',
   'structure:NIFTY': 'cb722a43a2d21f7e',
   'structure:POLICYBZR': '91273077537002bf',
-  'router:ADANIGREEN': '1ebd757b7f2175bb',
-  'router:BANKNIFTY': 'd221a7f8f2dab7b0',
-  'router:CRUDEOIL': 'b3a612e6bdc87a11',
-  'router:KALYANKJIL': '590bd50fdef37219',
-  'router:NIFTY': 'e56bc6a46771e794',
-  'router:POLICYBZR': 'fa4e0226c9171a8b',
+  'router:ADANIGREEN': 'ab5de7dde3cc155c',
+  'router:BANKNIFTY': 'a13ef8669292e4bf',
+  'router:CRUDEOIL': '79f95d9aa28a0f4c',
+  'router:KALYANKJIL': '34cd495f81e21c25',
+  'router:NIFTY': '5d5b4b07ba74459c',
+  'router:POLICYBZR': '037322d2d57eb197',
   option: '8e947c8e9caa077b',
-  gates: 'aa3b39459a7a7bec',
+  gates: 'ea24362e4874136a',
 };
 
 describe('strategy regression fingerprint: A2–F3, A4 stage, S1, router, slot ranking, option builder, gates', () => {

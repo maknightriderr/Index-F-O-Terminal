@@ -80,6 +80,7 @@ import {
 } from '@fno/analytics';
 import type { BiasDirection, OptionChain, TradeSetup } from '@fno/shared';
 import { strikeNetRR } from './fno-validation.js';
+import { legacySetupCostR } from './legacy-entry-filters.js';
 import type { LiveLifecycle } from './structure-live.js';
 import type { RoutedCandidate } from './trigger-router.js';
 import { logger } from '../lib/logger.js';
@@ -545,6 +546,8 @@ export interface SlotArbitrationRecord {
   slotDecision: SlotDecision;
   /** Built, ranked, then failed the pre-mint check or the mint (the ranking fell through it). */
   finalCheck?: boolean;
+  /** 9 Dec 2026, measurement: a built candidate's estimated round-trip cost in R (legacySetupCostR); absent when not built. */
+  costR?: number | null;
 }
 
 /** A final check on a built candidate just before it is minted (data quality, edge after costs). Null = passes. */
@@ -620,7 +623,7 @@ export async function settleSlot(args: {
       }
     }
     logger.warn({ underlying, exchange, source: x.e.slot.source, candidateId: x.e.slot.candidateId, ...failed }, 'Slot arbitration: ranked candidate failed its final check — trying the next-best');
-    records.push({ ...ineligible(x.e.slot, x.i, failed.code, failed.reason, null), finalCheck: true });
+    records.push({ ...ineligible(x.e.slot, x.i, failed.code, failed.reason, null), finalCheck: true, costR: legacySetupCostR(x.e.setup) });
     await x.e.decline(`${failed.code}: ${failed.reason}`).catch(() => undefined);
   }
   if (result == null) {
@@ -660,6 +663,7 @@ export async function settleSlot(args: {
     criteriaUsed: r.used,
     criteriaSkipped: r.skipped,
     slotDecision: { slot: 'FREE', decision: result.minted ? 'MINTED' : 'MINT_LOST', heldSignalId: null },
+    costR: legacySetupCostR(chosen.setup),
   });
   rest.forEach((k, j) => {
     const x = built[k];
@@ -674,6 +678,7 @@ export async function settleSlot(args: {
       criteriaUsed: r.used,
       criteriaSkipped: r.skipped,
       slotDecision: { slot: 'FREE', decision: 'NOT_SELECTED', heldSignalId: null },
+      costR: legacySetupCostR(x.e.setup),
     });
   });
   for (const k of rest) {

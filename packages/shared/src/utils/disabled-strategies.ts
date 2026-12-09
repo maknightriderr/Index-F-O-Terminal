@@ -16,6 +16,8 @@ export interface DisabledStrategy {
   engine: 'LEGACY' | 'NEW';
   /** The paper record the decision was taken on (net R after costs, from the scorecard on that day). */
   evidence: string;
+  /** The day the owner turned it off, when not STRATEGY_DISABLED_ON (the first batch). */
+  disabledOn?: string;
 }
 
 export const STRATEGY_DISABLED_ON = '2026-12-07';
@@ -44,9 +46,17 @@ export const DISABLED_STRATEGIES: Readonly<Record<string, DisabledStrategy>> = O
   // 9 Dec 2026 (owner): every remaining strategy that decides on Dhan order flow. The feed's buy/sell sides are
   // estimated and only ~29% of traded volume was reconciled (dhanFeedQuality, 8 Dec), so its delta is a thin sample.
   // The Dhan feed itself stays on (quotes, Greeks, candles and futures prices come from it).
-  NEW_MCX_FLOW_V1: { engine: 'NEW', evidence: 'Disabled 9 Dec: decides on order flow (~29% of volume reconciled); 0 closed trades' },
-  DHAN_E_ORDER_FLOW: { engine: 'NEW', evidence: 'Disabled 9 Dec: decides on order flow (~29% of volume reconciled); paper 1 trade +0.53R, recorded-signal validation 97 trades -0.04R net' },
-  DHAN_E1_VALUE_REENTRY: { engine: 'NEW', evidence: 'Disabled 9 Dec: decides on order flow (~29% of volume reconciled); recorded-signal validation 7 trades +0.22R net' },
+  NEW_MCX_FLOW_V1: { engine: 'NEW', disabledOn: '2026-12-09', evidence: 'Disabled 9 Dec: decides on order flow (~29% of volume reconciled); 0 closed trades' },
+  DHAN_E_ORDER_FLOW: { engine: 'NEW', disabledOn: '2026-12-09', evidence: 'Disabled 9 Dec: decides on order flow (~29% of volume reconciled); paper 1 trade +0.53R, recorded-signal validation 97 trades -0.04R net' },
+  DHAN_E1_VALUE_REENTRY: { engine: 'NEW', disabledOn: '2026-12-09', evidence: 'Disabled 9 Dec: decides on order flow (~29% of volume reconciled); recorded-signal validation 7 trades +0.22R net' },
+  // 9 Dec 2026 (owner, after the strategy review: "jo bhi sahi karna hai karo").
+  // B2: negative on paper and on its forward record in both segments (INDEX gross +0.58R/trade, but costs took it below zero).
+  B2: { engine: 'LEGACY', disabledOn: '2026-12-09', evidence: 'Disabled 9 Dec: paper 3 trades, 33% win, -1.2R; forward record INDEX 23 trades avg -0.13R net, MCX 24 trades avg -1.42R net' },
+  // Dhan setups A-D decide on the same estimated order flow as E / E1 above, and never produced a paper trade.
+  DHAN_A_SWEEP_ABSORPTION: { engine: 'NEW', disabledOn: '2026-12-09', evidence: 'Disabled 9 Dec: decides on order flow (~29% of volume reconciled); 0 paper trades' },
+  DHAN_B_IMBALANCE_BREAKOUT: { engine: 'NEW', disabledOn: '2026-12-09', evidence: 'Disabled 9 Dec: decides on order flow (~29% of volume reconciled); 0 paper trades' },
+  DHAN_C_FAILED_AUCTION_CVD: { engine: 'NEW', disabledOn: '2026-12-09', evidence: 'Disabled 9 Dec: decides on order flow (~29% of volume reconciled); 0 paper trades' },
+  DHAN_D_VWAP_PROFILE_REJECTION: { engine: 'NEW', disabledOn: '2026-12-09', evidence: 'Disabled 9 Dec: decides on order flow (~29% of volume reconciled); 0 paper trades' },
 });
 
 export function isStrategyDisabled(id: string | null | undefined): boolean {

@@ -267,7 +267,7 @@ describe('Phase 1 — net R:R never decides confirmation, eligibility or minting
     expect(RISK_VERSION).toBe('RISK-3.0');
     // Since Phase 4 the parent-identity suffix follows it (PARENT-2.0).
     // 2026-10-30: S1 also demoted; 12 Nov: OB1 / OF1 paper again, so their suffixes follow.
-    expect(liveLogicStamp().logicVersion.endsWith(`+payoff-admission.1+parent-identity.1+demote-a4.1+demote-s1.1+reinstate-all.1+owner-disable.1+ob1-paper.1`)).toBe(true); // 12 Nov: reinstated
+    expect(liveLogicStamp().logicVersion.endsWith(`+payoff-admission.1+parent-identity.1+reinstate-all.1+owner-disable.2+entry-filters.1+ob1-paper.1`)).toBe(true); // 12 Nov: reinstated
     expect(liveLogicStamp().versions?.riskVersion).toBe('RISK-3.0');
   });
 });

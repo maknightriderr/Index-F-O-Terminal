@@ -182,7 +182,7 @@ describe('SignalDecisionSnapshot', () => {
     const v = build().versions;
     for (const k of ['gitCommit', 'analyticsVersion', 'signalEngineVersion', 'optionModelVersion', 'parentingVersion', 'arbitrationVersion', 'ruleVersion', 'strategyVersion', 'costModelVersion', 'snapshotSchemaVersion'])
       expect(v, k).toHaveProperty(k);
-    expect(v.signalEngineVersion).toMatch(/\+payoff-admission\.1\+parent-identity\.1\+demote-a4\.1\+demote-s1\.1\+reinstate-all\.1\+owner-disable\.1\+ob1-paper\.1$/); // 7 Dec: owner-disabled negatives, OF1 off; OB1 paper
+    expect(v.signalEngineVersion).toMatch(/\+payoff-admission\.1\+parent-identity\.1\+reinstate-all\.1\+owner-disable\.2\+entry-filters\.1\+ob1-paper\.1$/); // 9 Dec: owner-disable.2 (B2; A4 / S1 tokens folded in), legacy entry filters; OB1 paper
     expect(v.parentingVersion).toBe('PARENT-2.0');
   });
 

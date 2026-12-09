@@ -1,6 +1,6 @@
 // 16 Nov (owner): every strategy learns from its own closed paper trades — the new engine (runtime screen) and the
 // legacy engine (late session / expiry day / losing streak).
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('../../lib/redis.js', () => ({ scanKeys: vi.fn(async () => []) }));
 vi.mock('../../lib/db.js', () => ({ sql: vi.fn() }));
 vi.mock('../../lib/logger.js', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
@@ -28,6 +28,16 @@ const learner = async (rows: FreshClosed[], bars: any[] = []) => {
 };
 
 describe('new engine learning', () => {
+  // The lessons window (60 days) runs from the clock, and the runtime re-reads the lessons with Date.now(): pin the
+  // date to the test session so the October rows never age out (9 Dec 2026: the expiry-day case began failing once
+  // 10 Oct fell outside the window). Only Date is faked; timers stay real.
+  beforeEach(() => {
+    vi.useFakeTimers({ now: Date.parse('2026-11-16T05:00:00Z'), toFake: ['Date'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('outcomes: R from the record, late session from the open time, streak from earlier closes', () => {
     const out = freshLessonOutcomes([
       closed(0, -1, { session: SESSION, openedAt: OPEN + 60 * 60_000, closedAt: OPEN + 70 * 60_000 }),

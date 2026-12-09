@@ -27,7 +27,9 @@ import { logger } from '../lib/logger.js';
 
 const TICK_MS = 30 * 60 * 1000;
 const INITIAL_DELAY_MS = 7 * 60 * 1000; // offset from missed-winner-audit's own 5-minute delay
-const HORIZON_MS = 8 * 60 * 60 * 1000; // one session
+/** One session: how long after a row its outcome is graded (target-shadow.ts grades on the same horizon). */
+export const SETUP_GRADING_HORIZON_MS = 8 * 60 * 60 * 1000;
+const HORIZON_MS = SETUP_GRADING_HORIZON_MS;
 const MAX_PER_PASS = 25;
 const STAGGER_MS = 1500;
 

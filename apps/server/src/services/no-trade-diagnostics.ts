@@ -16,9 +16,9 @@
 import type { NoTradeCandidate, NoTradeDiagnostics, NoTradeStage } from '@fno/shared';
 import type { SlotArbitrationRecord } from './slot-arbitration.js';
 
-const SAFETY = new Set(['RISK_OFF', 'MARKET_CLOSED', 'OPENING_HOUR', 'CLOSING_HOUR', 'POST_LOSS_COOLDOWN', 'CONCURRENT_EXPOSURE', 'RELIABILITY_FILTER', 'POSITIONING_CONFLICT', 'LOW_SETUP_QUALITY', 'DIRECTION_LOCKED', 'SAME_SYMBOL_SIDE', 'CONSENSUS_OFF', 'NEUTRAL_BIAS', 'POOR_LOCATION', 'INSUFFICIENT_ROOM']);
+const SAFETY = new Set(['RISK_OFF', 'MARKET_CLOSED', 'OPENING_HOUR', 'CLOSING_HOUR', 'POST_LOSS_COOLDOWN', 'CONCURRENT_EXPOSURE', 'RELIABILITY_FILTER', 'POSITIONING_CONFLICT', 'LOW_SETUP_QUALITY', 'DIRECTION_LOCKED', 'SAME_SYMBOL_SIDE', 'CONSENSUS_OFF', 'NEUTRAL_BIAS', 'POOR_LOCATION', 'INSUFFICIENT_ROOM', 'STOCK_OPTIONS_PAUSED']);
 const SEQUENCE = new Set(['STRUCTURE_SEQUENCE', 'TRIGGER_QUALITY']);
-const OPTION = new Set(['NO_QUOTE', 'WIDE_SPREAD', 'POOR_OPTION_QUALITY', 'LOW_OPTION_LIQUIDITY', 'UNREALISTIC_TARGET', 'COST_EXCEEDS_EDGE', 'COST_TOO_HIGH', 'STOP_INSIDE_NOISE', 'OPTION_DELTA_OUT_OF_BAND', 'REWARD_RISK_TOO_LOW', 'NO_CHAIN']);
+const OPTION = new Set(['NO_QUOTE', 'WIDE_SPREAD', 'POOR_OPTION_QUALITY', 'LOW_OPTION_LIQUIDITY', 'UNREALISTIC_TARGET', 'COST_EXCEEDS_EDGE', 'COST_TOO_HIGH', 'STOP_INSIDE_NOISE', 'OPTION_DELTA_OUT_OF_BAND', 'REWARD_RISK_TOO_LOW', 'NO_CHAIN', 'COST_R_TOO_HIGH']);
 const PRE_MINT = new Set(['STALE_QUOTE']);
 
 /** The stage a refusal belongs to. */
@@ -54,6 +54,8 @@ const NEEDS: Record<string, string> = {
   POOR_OPTION_QUALITY: 'a tradeable contract (premium / liquidity floors)',
   COST_TOO_HIGH: 'a round-trip cost inside the ceiling',
   COST_EXCEEDS_EDGE: 'a target that pays more than costs and decay',
+  COST_R_TOO_HIGH: 'an estimated round-trip cost under 0.15R (legacy entry filter, 9 Dec)',
+  STOCK_OPTIONS_PAUSED: 'an index or MCX option (legacy strategies skip single-stock options since 9 Dec)',
   UNREALISTIC_TARGET: 'an expected move that pays more than the time decay over the hold',
   STOP_INSIDE_NOISE: 'a stop outside the underlying noise within the premium cap',
   OPTION_DELTA_OUT_OF_BAND: 'a strike inside the delta band',

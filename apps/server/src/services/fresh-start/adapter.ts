@@ -41,7 +41,7 @@ export class FreshProductionAdapter implements FreshQualifiedAdapter {
   }
   async prepare(c:FreshCandidate):Promise<FreshPreparedCandidate|null>{
     let now=(this.ports.now??Date.now)();
-    const reject=async(code:string)=>{await this.ports.refusal(c,code,{eventCalendar:ref?this.events.evidence(now,freshEventMarket(ref.market),ref.name):null});return null;},ref=this.ports.references().get(c.instrument),session=ref?getSessionWindow(freshReferenceExchange(ref),c.session):null;
+    const reject=async(code:string,extra:Record<string,unknown>={})=>{await this.ports.refusal(c,code,{...extra,eventCalendar:ref?this.events.evidence(now,freshEventMarket(ref.market),ref.name):null});return null;},ref=this.ports.references().get(c.instrument),session=ref?getSessionWindow(freshReferenceExchange(ref),c.session):null;
     if(!ref||!session||c.sourceEpoch!==this.feed.sourceEpoch)return reject('BLOCKED_EXACT_REFERENCE');
     if(ref.capabilityBlockers?.length)return reject(ref.capabilityBlockers[0]);
     const bse=ref.market==='BSE_VERIFIED_OPTIONS',mcx=ref.market==='MCX_VERIFIED_FUTURES_OPTIONS';
@@ -53,7 +53,14 @@ export class FreshProductionAdapter implements FreshQualifiedAdapter {
     if(mcx&&(ref.signal.exchange!=='MCX'||ref.signal.instrumentType!=='FUTCOM'||ref.id!==`${segment}:${ref.signal.token}`||freshReferenceSpotId(ref)!==ref.id))return reject('BLOCKED_EXACT_REFERENCE');
     const event=this.events.clearance(now,c.session,freshEventMarket(ref.market),ref.name);if(event)return reject(event);
     if(await this.ports.legacyRisk())return reject('LEGACY_POSITION_OR_INVENTORY_UNAVAILABLE');
-    let signal=this.feed.underlying(ref.id),spot=this.feed.underlying(freshReferenceSpotId(ref));if(!signal||!spot)return reject('STALE_EXACT_REFERENCE');
+    // 9 Dec: a quiet reference (MCX in the day, a BSE index between trades) was refused the moment its last trade was
+    // older than FRESH_REFERENCE_MAX_AGE_MS (HTA on 8-9 Dec: 16 of 32 refusals were STALE_EXACT_REFERENCE /
+    // STALE_PLAN_INPUTS). It now waits for the next trade while the entry window lasts, checking every second; the
+    // price it uses is still a trade at most 5 s old, and every later check (books, payoff, arrival) is unchanged.
+    const clock=()=>(this.ports.now??Date.now)(),started=clock(),deadline=c.expiresAt-FRESH_ENTRY_FINISH_RESERVE_MS;let referenceWaits=0;
+    const freshReference=async()=>{for(;;){const a=this.feed.underlying(ref.id),b=this.feed.underlying(freshReferenceSpotId(ref));if(a&&b)return {signal:a,spot:b};if(clock()+FRESH_PRICING_RETRY_MS>deadline)return null;referenceWaits++;await new Promise(r=>setTimeout(r,FRESH_PRICING_RETRY_MS));}};
+    const first=await freshReference();if(!first)return reject('STALE_EXACT_REFERENCE',{referenceWaits,waitedMs:clock()-started});
+    let signal=first.signal,spot=first.spot;
     const market=ref.market,master=this.ports.master(),futureMaster=mcx?master.filter(x=>x.exchange==='MCX'&&x.name===ref.name&&x.instrumentType==='FUTCOM'):[],universe=master.filter(x=>x.exchange===exchange&&x.segment==='FO'&&x.name===ref.name&&x.instrumentType===(mcx?'OPTFUT':market==='NSE_STOCK_OPTIONS'?'OPTSTK':'OPTIDX')&&x.expiry&&x.strike&&x.strike>0&&Number.isSafeInteger(x.lotSize)&&x.lotSize>0&&x.tickSize>0&&(!mcx||resolveFreshMcxLink(x,futureMaster)?.futureToken===ref.signal.token));
     // Expiry gamma trades the expiry-day contract (its own rule); everything else the standard tradable expiries.
     const expiries=c.premiumExit?(universe.some(x=>x.expiry===c.premiumExit!.expiryDay)?[c.premiumExit.expiryDay]:[]):freshTradableExpiries(market,universe.map(x=>x.expiry!),c.session,exchange);
@@ -73,7 +80,8 @@ export class FreshProductionAdapter implements FreshQualifiedAdapter {
     let refusals:{contract:string;code:string}[]=[],misses:{expiry:string;strike?:number;code:string;pairs?:number}[]=[],attempts=0,parityModes:Record<string,string>={};
     for(;;){
     attempts++;eligible.length=0;refusals=[];misses=[];
-    now=(this.ports.now??Date.now)();signal=this.feed.underlying(ref.id);spot=this.feed.underlying(freshReferenceSpotId(ref));if(!signal||!spot||now>c.expiresAt)return reject('STALE_PLAN_INPUTS');
+    now=clock();if(now>c.expiresAt)return reject('ENTRY_WINDOW_EXPIRED',{attempts,msLate:now-c.expiresAt,referenceWaits});
+    {const fresh=await freshReference();now=clock();if(!fresh)return reject('STALE_PLAN_INPUTS',{attempts,referenceWaits,waitedMs:now-started});signal=fresh.signal;spot=fresh.spot;}
     for(const expiry of expiries){
       const exact=(strike:number,side:string)=>{const xs=universe.filter(x=>x.expiry===expiry&&x.strike===strike&&x.optionType===side);return xs.length===1?xs[0]:null;};
       const pairsOf=(read:(id:string,tick:number)=>FreshQuote|null)=>strikes.flatMap(strike=>{const call=exact(strike,'CE'),put=exact(strike,'PE');if(!call||!put)return [];const cq=read(`${segment}:${call.token}`,call.tickSize),pq=read(`${segment}:${put.token}`,put.tickSize);return cq&&pq?[{strike,call:cq,put:pq}]:[];});
@@ -109,7 +117,7 @@ export class FreshProductionAdapter implements FreshQualifiedAdapter {
     // IV filter: the selected contract's own IV (the strikes are near the money) ranked against the underlying's year.
     const ivPct=selected.iv!=null?selected.iv*100:null,ivRank=ivPct!=null&&this.ports.ivRank?await this.ports.ivRank(ref.name,selected.expiry,ivPct).catch(()=>null):null;
     if(ivRank!=null&&ivRank>=FRESH_MAX_IV_RANK){await this.ports.refusal(c,'IV_RANK_TOO_HIGH',{ivRank,ivPct,maxIvRank:FRESH_MAX_IV_RANK,contract:selected.contract.id});return null;}
-    selected.contract={...selected.contract,evidence:{...selected.contract.evidence,ivPct,ivRank:ivRank??'UNAVAILABLE'}};
+    selected.contract={...selected.contract,evidence:{...selected.contract.evidence,ivPct,ivRank:ivRank??'UNAVAILABLE',referenceWaits}};
     return {candidate:c,netRR:selected.rr,finish:async()=>{
       const arrivalAt=Math.max(c.at,(this.ports.now??Date.now)())+250,q=await this.feed.firstAsk(selected.contract.id,selected.tick,arrivalAt,c.expiresAt);if(!q)return reject('ENTRY_QUOTE_DEADLINE');
       const underlying=this.feed.underlyingAt(ref.id,q.receivedAt);if(!underlying)return reject('MISSING_ARRIVAL_REFERENCE');
