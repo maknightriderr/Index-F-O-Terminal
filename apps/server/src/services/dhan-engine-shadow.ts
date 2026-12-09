@@ -10,7 +10,7 @@
 
 import {
   evaluateDhanSetups, evaluateExpiryGamma, gammaBreakObservation, startGammaBreakWatch, istSession, pivotR1, vwapFromSums,
-  DHAN_GAMMA_ID, DHAN_GAMMA_VERSION, DHAN_SETUP_VERSION, type EngineBar, type FootprintBar, type GammaResult, type GammaSample, type SetupContext, type SetupResult,
+  DHAN_GAMMA_ID, DHAN_GAMMA_VERSION, DHAN_SETUP_IDS, DHAN_SETUP_VERSION, type EngineBar, type FootprintBar, type GammaResult, type GammaSample, type SetupContext, type SetupResult,
   DHAN_GAMMA_RULES, type FreshBar, type GammaBreakWatch,
 } from '@fno/analytics';
 import { getSessionWindow, isStrategyDisabled, type Exchange, type OptionChain } from '@fno/shared';
@@ -184,9 +184,12 @@ export function radarOf(results: readonly SetupResult[]): Record<string, { statu
 /** True while a shadow pass runs (a bar closed meanwhile is picked up by the next pass). */
 export const dhanShadowBusy = () => state.busy;
 
+/** 9 Dec 2026: true when the owner has disabled every 15-minute setup (A-D, E, E1). Then nothing is evaluated at all. */
+export const dhanSetupsAllDisabled = (): boolean => Object.values(DHAN_SETUP_IDS).every((id) => isStrategyDisabled(id));
+
 /** Evaluate every contract whose latest bar closed since its last evaluation. Returns the number evaluated. */
 export async function evaluateDhanShadow(now: number, health: Health): Promise<number> {
-  if (state.busy) return 0;
+  if (state.busy || dhanSetupsAllDisabled()) return 0;
   state.busy = true;
   let n = 0;
   try {
@@ -204,7 +207,7 @@ export async function evaluateDhanShadow(now: number, health: Health): Promise<n
         n++;
         state.latest.set(symbol, { at: last, day: istSession(last), setups: radarOf(ev.results) });
         for (const r of ev.results) {
-          // Owner-disabled setups (9 Dec: E and E1): no signal row, no paper trade.
+          // Owner-disabled setups (9 Dec: A-D, E and E1): no signal row, no paper trade.
           if (isStrategyDisabled(r.strategy)) continue;
           if (r.status === 'NO_SETUP') { const k = `${r.strategy}:${r.failed}`; state.failures.set(k, (state.failures.get(k) ?? 0) + 1); continue; }
           state.recorded[r.status]++;

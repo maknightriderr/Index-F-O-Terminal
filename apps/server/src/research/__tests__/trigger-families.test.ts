@@ -106,17 +106,19 @@ describe('no universal displacement gate', () => {
 });
 
 describe('stages: research families paper-trade, nothing has earned PAPER', () => {
-  it('7 Dec: the owner-disabled negatives are RETIRED, every other research family still paper-trades, nothing promoted to PAPER', () => {
+  it('7 / 9 Dec: the owner-disabled negatives are RETIRED, every other research family still paper-trades, nothing promoted to PAPER', () => {
     expect(RESEARCH_PAPER_TRADING).toBe(true);
     expect(TRIGGER_PROMOTIONS).toEqual({});
     const stages = liveTriggerStages();
     expect(stages.A1).toBe('RETIRED');
     expect(stages.F4).toBe('RETIRED');
-    // 7 Dec (owner): every legacy family with a negative record, and S1, RETIRED (DISABLED_STRATEGIES).
-    const off = ['A3', 'A4', 'A6', 'B1', 'B3', 'C1', 'C2', 'E1', 'F1', 'F3', 'S1'];
+    // 7 Dec (owner): every legacy family with a negative record, and S1, RETIRED (DISABLED_STRATEGIES); 9 Dec: B2 too.
+    const off = ['A3', 'A4', 'A6', 'B1', 'B2', 'B3', 'C1', 'C2', 'E1', 'F1', 'F3', 'S1'];
     expect(Object.keys(TRIGGER_DEMOTIONS).sort()).toEqual([...off].sort());
     for (const id of off) expect(stages[id], id).toBe('RETIRED');
-    for (const id of ['A2', 'A5', 'B2', 'B4', 'C3', 'D1', 'D2', 'D3', 'F2']) expect(stages[id], id).toBe('PAPER_RESEARCH');
+    for (const id of ['A2', 'A5', 'B4', 'C3', 'D1', 'D2', 'D3', 'F2']) expect(stages[id], id).toBe('PAPER_RESEARCH');
+    expect(TRIGGER_DEMOTIONS.B2.approvedOn).toBe('2026-12-09');
+    expect(TRIGGER_DEMOTIONS.A3.approvedOn).toBe('2026-12-07');
     for (const [id, st] of Object.entries(stages)) if (!['A1', 'F4', 'S1'].includes(id)) expect(['PAPER_RESEARCH', 'RETIRED'], id).toContain(st);
     expect(Object.values(stages).filter((x) => x === 'PAPER')).toEqual([]);
     expect(PAPER_TRADING_STAGES).toEqual(['PAPER_RESEARCH', 'PAPER', 'ACTIVE']);
@@ -138,7 +140,8 @@ describe('stages: research families paper-trade, nothing has earned PAPER', () =
   it('the router evaluates paper-research families live, never RETIRED ones', () => {
     const ids = liveRoutedTriggerIds();
     expect(ids).toContain('A2');
-    expect(ids).toContain('B2');
+    expect(ids).toContain('A5');
+    expect(ids).not.toContain('B2'); // owner-disabled 9 Dec
     expect(ids).not.toContain('A1');
     expect(ids).not.toContain('S1');
   });
@@ -146,7 +149,7 @@ describe('stages: research families paper-trade, nothing has earned PAPER', () =
     const { overrides, rejected } = parseTriggerStages('A2=PAPER, B2=RESEARCH, A3=SHADOW, junk');
     expect(rejected).toEqual(['junk']);
     expect(resolveTriggerStage('A2', 'SHADOW', {}, overrides, true)).toBe('PAPER_RESEARCH');
-    expect(resolveTriggerStage('B2', 'SHADOW', {}, overrides, true)).toBe('RESEARCH');
+    expect(resolveTriggerStage('B2', 'SHADOW', {}, overrides, true, {})).toBe('RESEARCH'); // the mechanism (B2 itself is owner-disabled since 9 Dec)
     expect(resolveTriggerStage('A3', 'SHADOW', {}, overrides, true, {})).toBe('SHADOW');
     const promoted = { A2: { stage: 'PAPER' as const, evidence: 'OOS pass + 30 forward trades', approvedOn: '2026-12-01' } };
     expect(resolveTriggerStage('A2', 'SHADOW', promoted, {})).toBe('PAPER');

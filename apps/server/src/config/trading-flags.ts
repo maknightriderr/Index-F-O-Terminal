@@ -585,6 +585,13 @@ export const RESEARCH_PAPER_TRADING: boolean = parseFlag(process.env.RESEARCH_PA
 export const INDICATOR_TRADING_DEFAULT = true;
 export const INDICATOR_TRADING: boolean = parseFlag(process.env.INDICATOR_TRADING, INDICATOR_TRADING_DEFAULT);
 
+// ---- Legacy entry filters (owner, 9 Dec 2026) ----
+// The legacy paper slot's last final check (legacy-entry-filters.ts): no single-stock options, and no entry whose
+// estimated round-trip cost is 0.15R or more. A refused candidate is recorded and graded, never traded.
+// Off without a code change: LEGACY_ENTRY_FILTERS=off.
+export const LEGACY_ENTRY_FILTERS_DEFAULT = true;
+export const LEGACY_ENTRY_FILTERS: boolean = parseFlag(process.env.LEGACY_ENTRY_FILTERS, LEGACY_ENTRY_FILTERS_DEFAULT);
+
 export interface TriggerPromotion {
   stage: 'PAPER' | 'ACTIVE';
   /** The evidence that earned it: the OOS report and the forward SHADOW record. */
@@ -622,7 +629,7 @@ export const TRIGGER_DEMOTIONS: Readonly<Record<string, TriggerDemotion>> = Obje
   Object.fromEntries(
     Object.entries(DISABLED_STRATEGIES)
       .filter(([id, d]) => d.engine === 'LEGACY' && /^([A-F][0-9]|S1)$/.test(id))
-      .map(([id, d]) => [id, { stage: 'RETIRED' as const, evidence: `Owner disabled: ${d.evidence}`, approvedOn: STRATEGY_DISABLED_ON }])
+      .map(([id, d]) => [id, { stage: 'RETIRED' as const, evidence: `Owner disabled: ${d.evidence}`, approvedOn: d.disabledOn ?? STRATEGY_DISABLED_ON }])
   )
 );
 /** S1 (the structure engine's own setup) may take the paper slot. Its lifecycle keeps running for the families built on it. */
@@ -1019,8 +1026,16 @@ export const PARENT_IDENTITY_LOGIC_SUFFIX = '+parent-identity.1';
  * 2026-10-30: S1 demoted to SHADOW too (TRIGGER_DEMOTIONS), alongside
  * RESEARCH_PAPER_TRADING and OB1/OF1 being turned off — every existing
  * strategy paused while a new intraday option-buying strategy is built.
+ * 7 Dec 2026: owner-disable.1 (DISABLED_STRATEGIES).
+ * 9 Dec 2026: owner-disable.2 (B2 too). A4 and S1 have been in DISABLED_STRATEGIES since 7 Dec, so their
+ * demote-a4.1 / demote-s1.1 tokens are folded into it: the live stamp has to fit logic_version VARCHAR(200)
+ * with room to spare (migration-036.test.ts), and every boot re-applies 036, so the column cannot just be
+ * widened past 200 by a later migration. Nothing reads those two tokens; +reinstate-all.1 stays
+ * (of1-trend-learning.ts matches it).
  */
-export const TRIGGER_DEMOTION_LOGIC_SUFFIX = '+demote-a4.1+demote-s1.1+reinstate-all.1+owner-disable.1';
+export const TRIGGER_DEMOTION_LOGIC_SUFFIX = '+reinstate-all.1+owner-disable.2';
+/** 9 Dec 2026: present while the legacy entry filters are on, so trades minted under them form their own cohort. */
+export const entryFiltersLogicSuffix = (on: boolean = LEGACY_ENTRY_FILTERS): string => (on ? '+entry-filters.1' : '');
 export function paperResearchStamp(stamp: LogicStamp, triggerId: string | null | undefined): LogicStamp {
   return triggerId ? { ...stamp, logicVersion: `${stamp.logicVersion}${PAPER_RESEARCH_LOGIC_SUFFIX}.${triggerId}` } : stamp;
 }
@@ -1036,7 +1051,7 @@ export function liveLogicStamp(): LogicStamp {
   // + the OB1 / OF1 paper-source suffix while either may take the slot (empty when both are off).
   return {
     ...stamp,
-    logicVersion: `${stamp.logicVersion}${PAYOFF_ADMISSION_LOGIC_SUFFIX}${PARENT_IDENTITY_LOGIC_SUFFIX}${TRIGGER_DEMOTION_LOGIC_SUFFIX}${orderFlowLogicSuffix()}`,
+    logicVersion: `${stamp.logicVersion}${PAYOFF_ADMISSION_LOGIC_SUFFIX}${PARENT_IDENTITY_LOGIC_SUFFIX}${TRIGGER_DEMOTION_LOGIC_SUFFIX}${entryFiltersLogicSuffix()}${orderFlowLogicSuffix()}`,
     effectiveFlags: effectiveTradingFlags(),
   };
 }

@@ -22,6 +22,8 @@
 //   GET /api/diagnostics/setup-outcomes?lifecycleIds=a,b  per-setup measurement
 //                                    for the Trade Setup card
 //   GET /api/diagnostics/reconciliation the last nightly plan-vs-trade check
+//   GET /api/diagnostics/target-shadow  trigger candidates re-graded on archived
+//                                    bars under nearer targets (measurement only)
 //
 // Query: from=YYYY-MM-DD, to=YYYY-MM-DD, instrument=SYMBOL, strategyVersion,
 // costVersion (all optional; without an instrument every instrument is
@@ -61,6 +63,7 @@ import { dhanEngineSnapshot, dhanEngineSummary } from '../services/dhan-engine-s
 import { dhanShadowFiveStatus, dhanShadowSignals, dhanShadowStatus } from '../services/dhan-engine-shadow.js';
 import { dhanReplay, dhanValidation } from '../services/dhan-engine-validation.js';
 import { replayFull } from '../services/full-replay.js';
+import { targetShadowReport } from '../services/target-shadow.js';
 import { measurementReport } from '../services/measurement-report.js';
 import { gateValidationReport, logEvaluationFailure, portfolioRiskReport, scorecardReport, signalQualityReport } from '../services/evaluation-reports.js';
 
@@ -193,6 +196,18 @@ export function createDiagnosticsRoutes(): Router {
       res.json({ success: true, data: { note: SIMULATION_NOTE, rows: await diagnosticsSlotRefusals(parseQuery(req), trigger) } });
     } catch (err: any) {
       logger.error({ error: err.message }, 'Signal diagnostics slot refusals failed');
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 9 Dec 2026: the same trigger candidates graded under nearer targets, on archived bars (no broker call). Measurement only.
+  // ?firstBar=include grades from the first bar after the decision instead of the production grader's next one.
+  router.get('/target-shadow', async (req: Request, res: Response) => {
+    try {
+      const includeFirstBar = req.query.firstBar === 'include';
+      res.json({ success: true, data: { note: SIMULATION_NOTE, ...(await targetShadowReport(parseQuery(req), { includeFirstBar })) } });
+    } catch (err: any) {
+      logger.error({ error: err.message }, 'Signal diagnostics target shadow failed');
       res.status(500).json({ success: false, error: err.message });
     }
   });

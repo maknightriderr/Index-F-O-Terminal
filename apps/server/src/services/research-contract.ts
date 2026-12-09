@@ -61,6 +61,8 @@ const REFUSAL_CLASS: Record<string, RefusalClass> = {
   STOP_INSIDE_NOISE: 'REFUSED',
   // Structure engine: the sweep → displacement → fill sequence (or its R:R to T1) no longer held at the fill.
   STRUCTURE_SEQUENCE: 'REFUSED',
+  // Legacy entry filter (owner, 9 Dec 2026): the entry's estimated round-trip cost is 0.15R or more.
+  COST_R_TOO_HIGH: 'REFUSED',
 
   // A safety rule intervened. Nothing here is a statement about the setup.
   RISK_OFF: 'BLOCKED_BY_RISK_CONTROL',
@@ -72,6 +74,8 @@ const REFUSAL_CLASS: Record<string, RefusalClass> = {
   // which says anything about the setup itself.
   CLOSING_HOUR: 'BLOCKED_BY_RISK_CONTROL',
   CONCURRENT_EXPOSURE: 'BLOCKED_BY_RISK_CONTROL',
+  // Legacy entry filter (owner, 9 Dec 2026): single-stock options are not traded by the legacy strategies.
+  STOCK_OPTIONS_PAUSED: 'BLOCKED_BY_RISK_CONTROL',
 
   // The feed was unusable, so the setup was never actually judged.
   NO_QUOTE: 'BLOCKED_BY_DATA_QUALITY',

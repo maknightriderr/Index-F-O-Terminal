@@ -492,10 +492,10 @@ describe('11. S1 and indicator behaviour otherwise unchanged; research families 
     expect(swept.history.some((h) => h.reason === 'NO_DISPLACEMENT')).toBe(true);
     expect(routeSession(series).all.some((c) => c.triggerId === 'A2' && c.decisionIndex === start + 7)).toBe(true);
   });
-  it('A2 / B2 / D3 are PAPER_RESEARCH, need no displacement and pass the structure chain\'s sequence gate (A3 / B1 owner-disabled 7 Dec)', () => {
+  it('A2 / D3 are PAPER_RESEARCH, need no displacement and pass the structure chain\'s sequence gate (A3 / B1 owner-disabled 7 Dec, B2 9 Dec)', () => {
     expect([...DISPLACEMENT_REQUIRED_BY].sort()).toEqual(['C2', 'S1']);
-    for (const id of ['A3', 'B1']) expect(liveRoutedTriggerIds(), id).not.toContain(id);
-    for (const id of ['A2', 'B2', 'D3']) {
+    for (const id of ['A3', 'B1', 'B2']) expect(liveRoutedTriggerIds(), id).not.toContain(id);
+    for (const id of ['A2', 'D3']) {
       expect(/DISPLACEMENT/.test(TRIGGER_REGISTRY.find((t) => t.triggerId === id)!.exactRule), id).toBe(false);
       expect(liveRoutedTriggerIds()).toContain(id);
       const rc = routed(candidate(id));

@@ -25,7 +25,7 @@ import { currentSnapshotId } from './snapshot-context.js';
 export const SLOT_DECISIONS_MIGRATION = '037_replay_tapes_forward_validation.sql';
 
 /** Refusal codes that are the option's time decay / cost (theta-adjusted target, cost ceiling). */
-export const THETA_COST_CODES: ReadonlySet<string> = new Set(['COST_EXCEEDS_EDGE', 'COST_TOO_HIGH', 'UNREALISTIC_TARGET']);
+export const THETA_COST_CODES: ReadonlySet<string> = new Set(['COST_EXCEEDS_EDGE', 'COST_TOO_HIGH', 'UNREALISTIC_TARGET', 'COST_R_TOO_HIGH']);
 /** Refusal codes that are the contract's liquidity (quote, spread, volume / OI, premium floors). */
 export const LIQUIDITY_CODES: ReadonlySet<string> = new Set(['NO_QUOTE', 'WIDE_SPREAD', 'LOW_OPTION_LIQUIDITY', 'POOR_OPTION_QUALITY']);
 
@@ -55,6 +55,8 @@ export interface SlotDecisionCandidate {
   entry: number | null;
   stop: number | null;
   objective: number | null;
+  /** 9 Dec 2026: the built candidate's estimated round-trip cost in R (null when it was not built). */
+  costR: number | null;
 }
 
 export interface SlotDecisionRow {
@@ -122,6 +124,7 @@ export function slotDecisionRow(args: {
         entry: g ? measured(g.entry) : null,
         stop: g ? measured(g.stop) : null,
         objective: g ? measured(g.objective) : null,
+        costR: measured(r.costR),
       };
     });
   const failed = candidates.filter((c) => c.role === 'INELIGIBLE');
